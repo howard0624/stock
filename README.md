@@ -1,12 +1,95 @@
-# market-terminal / 跨資產決策終端
+<p align="center">
+  <img src="docs/assets/hero-banner.png" alt="market-terminal 跨資產 K 線預測與艙位決策終端" width="100%" />
+</p>
 
-零依賴 Python 標準函式庫核心搭配 TradingView Lightweight Charts，整合多模型 AI 價格預測、K 線結構分析、多市場獨立記帳與全球總經監控的本地金融決策終端。
+<h1 align="center">market-terminal / 跨資產決策終端</h1>
 
-![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
-![Zero-Dep Core](https://img.shields.io/badge/Core-Zero%20Dependencies-0F766E)
-![4-Model AI Engine](https://img.shields.io/badge/AI%20Engine-4%20Models%20(QuantGlass)-7C3AED)
-![TW/US/JP Multi-Market](https://img.shields.io/badge/Markets-TW%20%7C%20TWO%20%7C%20US%20%7C%20JP-1D4ED8)
-![MIT License](https://img.shields.io/badge/License-MIT-green)
+<p align="center">
+  零依賴 Python 標準庫核心 × TradingView Lightweight Charts｜整合 AI／蒙地卡羅 K 線預測、多市場獨立記帳與全球總經監控
+</p>
+
+<p align="center">
+  <a href="https://github.com/ricky5932TW/market-terminal/archive/refs/heads/main.zip">
+    <img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%80%E9%8D%B5%E4%B8%8B%E8%BC%89%20ZIP%EF%BC%88%E5%85%8D%E6%8C%87%E4%BB%A4%EF%BC%89-10B981?style=for-the-badge" alt="一鍵下載 ZIP（免指令）" />
+  </a>
+  <a href="#快速開始免指令3-步驟即開">
+    <img src="https://img.shields.io/badge/%E5%BF%AB%E9%80%9F%E9%96%8B%E5%A7%8B-3%20%E6%AD%A5%E9%A9%9F%E5%8D%B3%E9%96%8B-1F2937?style=for-the-badge" alt="快速開始" />
+  </a>
+  <a href="#實機畫面">
+    <img src="https://img.shields.io/badge/%E5%AF%A6%E6%A9%9F%E7%95%AB%E9%9D%A2-4%20%E7%B5%84%E6%88%AA%E5%9C%96-1F2937?style=for-the-badge" alt="實機畫面" />
+  </a>
+  <a href="#詳細文件">
+    <img src="https://img.shields.io/badge/%E6%8A%80%E8%A1%93%E6%96%87%E4%BB%B6-docs%2F-1F2937?style=for-the-badge" alt="技術文件" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+" />
+  <img src="https://img.shields.io/badge/Core-Zero%20Dependencies-0F766E" alt="Zero-Dep Core" />
+  <img src="https://img.shields.io/badge/AI%20Engine-4%20Models%20(QuantGlass)-7C3AED" alt="4-Model AI Engine" />
+  <img src="https://img.shields.io/badge/Markets-TW%20%7C%20TWO%20%7C%20US%20%7C%20JP-1D4ED8" alt="TW/US/JP Multi-Market" />
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License" />
+</p>
+
+---
+
+## 動態操作預覽
+
+<p align="center">
+  <img src="docs/assets/demo-preview.gif" alt="Market Terminal 實機操作預覽" width="100%" />
+</p>
+
+<p align="center">
+  ▶ <a href="docs/assets/demo-walkthrough.mp4"><b>觀看高畫質示範影片（MP4）</b></a>
+</p>
+
+---
+
+## 快速開始（免指令，3 步驟即開）
+
+僅需系統預裝 **Python 3.10+**，不需安裝任何第三方套件即可啟動完整終端、K 線與本地蒙地卡羅預測：
+
+1. **一鍵下載**：點擊上方綠色 **[⬇ 一鍵下載 ZIP（免指令）](https://github.com/ricky5932TW/market-terminal/archive/refs/heads/main.zip)**（或點頁面右上角 `Code` → `Download ZIP`）並解壓縮。
+2. **雙擊啟動**：
+   - **Windows**：雙擊資料夾內的 **`start.bat`**
+   - **macOS**：雙擊資料夾內的 **`start.command`**（首次若受系統安全阻擋，右鍵 →「打開」即可）
+   - **Linux**：執行 `./start.sh`
+3. **開始看盤**：瀏覽器會自動開啟 `http://localhost:4173`，即可即時查價、疊加預測區間與管理多市場艙位。
+
+> 若電腦尚未安裝 Python，`start.bat` 會自動顯示下載連結與一鍵安裝指令提示。
+
+<details>
+<summary>開發者指令啟動（Git / CLI）</summary>
+
+```bash
+git clone https://github.com/ricky5932TW/market-terminal.git
+cd market-terminal
+python server.py --port 4173
+```
+
+</details>
+
+<details>
+<summary>進階選配：啟用 4 模型 AI 預測引擎（QuantGlass）</summary>
+
+若需啟用 `kronos-small`、`darts-conformal`、`neuralforecast-nhits`、`autogluon-tabular` 串流預測，請先建立 4 組獨立虛擬環境（有 `uv` 自動加速，無 `uv` 自動回退至 `python -m venv` + `pip`）：
+
+- **Windows (PowerShell)**：
+  ```powershell
+  .\forecast_engine\scripts\setup_models.ps1
+  # 若無 NVIDIA GPU 可加掛 CPU 模式：
+  # .\forecast_engine\scripts\setup_models.ps1 -CpuOnly
+  ```
+  安裝後雙擊 **`start_models.bat`**（或執行 `scripts/start_models.ps1`）同時啟動 4 個模型 Worker（`:8002`、`:8004`、`:8006`）、Gateway（`:8000`）與主終端（`:4173`）。
+
+- **macOS / Linux**：
+  ```bash
+  chmod +x forecast_engine/scripts/setup_models.sh start_models.sh
+  ./forecast_engine/scripts/setup_models.sh
+  ./start_models.sh
+  ```
+
+</details>
 
 ---
 
@@ -23,53 +106,18 @@
    - **每日淨值快照**：自動記錄每日總資產與各標的／現金權重變化至 `portfolio_ledger.json`，支援歷史淨值走勢與配置比較。
 
 3. **跨資產與總經監控**
-   - **即時總經儀表板**：整合 CNN 恐懼與貪婪指數、Fed 鷹鴿指數（ocmacro）、美國財政部 10Y-2Y 利差、USD/TWD 匯率與 OpenRouter 全球週 Token 用量，支援點擊展開歷史深度檢視。
+   - **即時總經儀表板**：整合 CNN 恐懼與貪婪指數、Fed 鷹鴿指數（ocmacro）、美國財政部 10Y-2Y 利差、USD/TWD 匯率與 OpenRouter 全球週 Token 用量，支援點擊展開歷史與一／二階導數深度檢視。
    - **雙欄 K 線與結構指標**：日K 搭配週K／月K 同步聯動，內建 MA、VMA、Bollinger Bands、VWAP、MACD、RSI，以及 LIQ（流動性掃單）、SR/VP（籌碼分佈與動態支撐壓力）、SMV（異常量能）、PE 估值反推與台／美股融資餘額。
 
 ---
 
-## 快速開始（下載即開）
+## 實機畫面
 
-### Mode A：0 依賴即開（純終端 + 本地 MC 模擬）
-
-僅需 **Python 3.10+**，不需安裝任何第三方套件即可啟動完整終端與蒙地卡羅預測：
-
-```bash
-git clone https://github.com/ricky5932TW/market-terminal.git
-cd market-terminal
-```
-
-- **Windows**：雙擊或執行 `start.bat`（內部呼叫 `scripts/start_platform.ps1`）
-- **macOS / Linux**：
-  ```bash
-  chmod +x start.sh
-  ./start.sh
-  ```
-- **跨平台手動啟動**：
-  ```bash
-  python server.py --port 4173
-  ```
-
-啟動後瀏覽器將開啟 `http://localhost:4173`。
-
-### Mode B：可選啟用 4 模型 AI 預測引擎（QuantGlass）
-
-若需啟用 `kronos-small`、`darts-conformal`、`neuralforecast-nhits`、`autogluon-tabular` 串流預測，請先建立 4 組獨立虛擬環境（建議安裝 `uv`，若無 `uv` 將自動回退至 `python -m venv` + `pip`）：
-
-- **Windows (PowerShell)**：
-  ```powershell
-  .\forecast_engine\scripts\setup_models.ps1
-  # 若無 NVIDIA GPU 可加掛 CPU 模式：
-  # .\forecast_engine\scripts\setup_models.ps1 -CpuOnly
-  ```
-  安裝完成後，執行 `start_models.bat`（或 `scripts/start_models.ps1`）同時啟動 4 個模型 Worker（`:8002`、`:8004`、`:8006`）、Gateway（`:8000`）與主終端（`:4173`）。
-
-- **macOS / Linux**：
-  ```bash
-  chmod +x forecast_engine/scripts/setup_models.sh start_models.sh
-  ./forecast_engine/scripts/setup_models.sh
-  ./start_models.sh
-  ```
+| 總覽終端：K 線 × 預測扇形區間 | 日 K 放大：多指標與開倉價網格 |
+| :---: | :---: |
+| ![總覽終端與預測上圖](docs/assets/screen-terminal-forecast.png) | ![日 K 放大與指標疊加](docs/assets/screen-kbar-zoom.png) |
+| **多市場艙位管理與再平衡試算** | **TradingView 配色 × 總經深度檢視** |
+| ![多市場投資組合管理](docs/assets/screen-portfolio.png) | ![總經指標深度檢視](docs/assets/screen-theme-macro.png) |
 
 ---
 

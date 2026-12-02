@@ -1,4 +1,4 @@
-param(
+﻿param(
     [int]$Port = 4173,
     [int]$TimeoutSec = 20,
     [switch]$NoBrowser,
@@ -26,7 +26,30 @@ function Resolve-PythonCommand {
             return $cmd.Source
         }
     }
-    throw "Python executable not found in PATH (tried 'python' and 'py')."
+    Write-Host ""
+    Write-Host "[Market Terminal] 找不到 Python 3.10+ 執行環境。" -ForegroundColor Red
+    Write-Host "請先安裝 Python 3.10 以上版本（安裝時請勾選 'Add python.exe to PATH'）：" -ForegroundColor Yellow
+    Write-Host "  官方下載頁：https://www.python.org/downloads/" -ForegroundColor Cyan
+
+    $winget = Get-Command "winget" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $winget) {
+        Write-Host "  或於 PowerShell 執行單行安裝：winget install -e --id Python.Python.3.12" -ForegroundColor Cyan
+        if (-not [Console]::IsInputRedirected) {
+            $ans = Read-Host "是否立即使用 winget 自動安裝 Python 3.12？(Y/N)"
+            if ($ans -match "^[Yy]$") {
+                & winget install -e --id Python.Python.3.12
+                $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+                foreach ($cmdName in @("python", "py")) {
+                    $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($null -ne $cmd) {
+                        return $cmd.Source
+                    }
+                }
+                Write-Host "[Market Terminal] 安裝完成，請關閉此視窗並重新雙擊 start.bat。" -ForegroundColor Yellow
+            }
+        }
+    }
+    throw "Python 3.10+ not found in PATH."
 }
 
 function Resolve-ForecastEngineRoot {
