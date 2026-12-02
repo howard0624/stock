@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "updatedAt": "2026-01-15T08:00:00+00:00",
+  "portfolio": {
+    "holdings": [
+      {
+        "market": "TW",
+        "symbol": "2330",
+        "name": "TSMC",
+        "averageCost": 950.0,
+        "quantity": 1000,
+        "targetWeightPct": 30,
+        "longTermTargetPrice": 1250.0
+      },
+      {
+        "market": "TW",
+        "symbol": "0050",
+        "name": "Yuanta Taiwan Top 50",
+        "averageCost": 185.0,
+        "quantity": 2000,
+        "targetWeightPct": 20,
+        "longTermTargetPrice": 220.0
+      },
+      {
+        "market": "US",
+        "symbol": "NVDA",
+        "name": "NVIDIA Corporation",
+        "averageCost": 120.0,
+        "quantity": 40,
+        "targetWeightPct": 25,
+        "longTermTargetPrice": 175.0
+      },
+      {
+        "market": "US",
+        "symbol": "AAPL",
+        "name": "Apple Inc.",
+        "averageCost": 210.0,
+        "quantity": 20,
+        "targetWeightPct": 15,
+        "longTermTargetPrice": 260.0
+      },
+      {
+        "market": "JP",
+        "symbol": "7203",
+        "name": "Toyota Motor Corporation",
+        "averageCost": 2700.0,
+        "quantity": 200,
+        "targetWeightPct": 10,
+        "longTermTargetPrice": 3300.0
+      }
+    ],
+    "cash": [
+      {
+        "currency": "TWD",
+        "amount": 250000
+      },
+      {
+        "currency": "USD",
+        "amount": 3500
+      },
+      {
+        "currency": "JPY",
+        "amount": 150000
+      }
+    ],
+    "notes": "Synthetic example portfolio ledger for Market Terminal."
+  },
+  "history": [],
+  "settings": {
+    "gapThresholdPct": 20.0,
+    "marketMinimumShares": {
+      "TW": 1,
+      "TWO": 1,
+      "US": 1,
+      "JP": 100
+    }
+  }
+}

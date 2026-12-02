@@ -1,0 +1,22 @@
+# Personal / runtime state files
+portfolio_ledger.json
+watchlist.json
+saved_state.json
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Frontend / tooling / OS
+node_modules/
+.stitch/
+.DS_Store
+
+# Forecast engine environments, local caches, logs, and model artifacts
+forecast_engine/.venv-*
+forecast_engine/data/*.duckdb*
+forecast_engine/data/*.log
+forecast_engine/third_party/
+forecast_engine/AutogluonModels/

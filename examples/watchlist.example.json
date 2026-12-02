@@ -1,0 +1,30 @@
+{
+  "updatedAt": "2026-01-15T08:00:00+00:00",
+  "items": [
+    {
+      "symbol": "2330.TW",
+      "name": "TSMC",
+      "addedAt": "2026-01-15T08:00:00+00:00"
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA Corporation",
+      "addedAt": "2026-01-15T08:00:00+00:00"
+    },
+    {
+      "symbol": "^TWII",
+      "name": "TAIEX",
+      "addedAt": "2026-01-15T08:00:00+00:00"
+    },
+    {
+      "symbol": "7203.T",
+      "name": "Toyota Motor Corporation",
+      "addedAt": "2026-01-15T08:00:00+00:00"
+    },
+    {
+      "symbol": "BTC-USD",
+      "name": "Bitcoin USD",
+      "addedAt": "2026-01-15T08:00:00+00:00"
+    }
+  ]
+}
