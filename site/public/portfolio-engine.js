@@ -423,6 +423,17 @@
     if (!isValidIsoDate(value.date) || !validNumber(value.totalAssetsTwd) || value.totalAssetsTwd < 0 || !Array.isArray(value.allocations)) {
       return false;
     }
+    for (const numField of ['totalStockTwd', 'totalCashTwd', 'totalCostBasisTwd']) {
+      if (value[numField] !== undefined && (!validNumber(value[numField]) || value[numField] < 0)) return false;
+    }
+    if (value.unrealizedPlTwd !== undefined && !validNumber(value.unrealizedPlTwd)) return false;
+    if (value.note !== undefined && (typeof value.note !== 'string' || value.note.length > 240)) return false;
+    if (value.fxRates !== undefined) {
+      if (!isRecord(value.fxRates)) return false;
+      for (const cur of Object.keys(value.fxRates)) {
+        if (!CURRENCIES.includes(cur) || !positive(value.fxRates[cur])) return false;
+      }
+    }
     return value.allocations.every(
       (item) =>
         isRecord(item) &&
@@ -438,7 +449,7 @@
     );
   }
 
-  function buildDailySnapshot(valuation, date, cash, fxRates) {
+  function buildDailySnapshot(valuation, date, cash, fxRates, note) {
     const total = valuation && valuation.totalAssetsTwd;
     if (!valuation || !valuation.complete || total === undefined || !Number.isFinite(total) || total < 0 || !isValidIsoDate(date)) {
       return null;
@@ -478,7 +489,31 @@
     if (allocations.some((item) => !Number.isFinite(item.valueTwd) || item.valueTwd < 0 || !Number.isFinite(item.weightPct))) {
       return null;
     }
-    return { date, totalAssetsTwd: total, allocations };
+
+    const snap = { date, totalAssetsTwd: total, allocations };
+    if (validNumber(valuation.totalStockTwd) && valuation.totalStockTwd >= 0) {
+      snap.totalStockTwd = valuation.totalStockTwd;
+    }
+    if (validNumber(valuation.totalCashTwd) && valuation.totalCashTwd >= 0) {
+      snap.totalCashTwd = valuation.totalCashTwd;
+    }
+    if (validNumber(valuation.totalCostBasisTwd) && valuation.totalCostBasisTwd >= 0) {
+      snap.totalCostBasisTwd = valuation.totalCostBasisTwd;
+    }
+    if (validNumber(valuation.totalUnrealizedPlTwd)) {
+      snap.unrealizedPlTwd = valuation.totalUnrealizedPlTwd;
+    }
+    if (isRecord(fxRates)) {
+      const cleanFx = {};
+      for (const cur of CURRENCIES) {
+        if (positive(fxRates[cur])) cleanFx[cur] = fxRates[cur];
+      }
+      if (Object.keys(cleanFx).length) snap.fxRates = cleanFx;
+    }
+    if (typeof note === 'string' && note.trim()) {
+      snap.note = note.trim().slice(0, 240);
+    }
+    return snap;
   }
 
   function upsertDailySnapshot(history, next) {
@@ -493,6 +528,157 @@
   function parseDailyHistory(value) {
     if (!Array.isArray(value)) return [];
     return value.filter(isDailySnapshot).reduce((acc, row) => upsertDailySnapshot(acc, row), []);
+  }
+
+  function createManualSnapshot(input) {
+    if (!isRecord(input) || !isValidIsoDate(input.date)) return null;
+    const stock = Number(input.totalStockTwd);
+    const cash = Number(input.totalCashTwd);
+    if (!validNumber(stock) || stock < 0 || !validNumber(cash) || cash < 0) return null;
+    const total = stock + cash;
+    const hasCost = input.totalCostBasisTwd !== undefined && input.totalCostBasisTwd !== null && input.totalCostBasisTwd !== '';
+    const cost = hasCost ? Number(input.totalCostBasisTwd) : undefined;
+    if (cost !== undefined && (!validNumber(cost) || cost < 0)) return null;
+
+    let allocations = Array.isArray(input.allocations) && input.allocations.length ? input.allocations : null;
+    if (!allocations) {
+      allocations = [];
+      if (stock > 0 || cash === 0) {
+        allocations.push({
+          key: 'holding:manual',
+          label: '股票部位（手動）',
+          kind: 'holding',
+          valueTwd: stock,
+          weightPct: total > 0 ? (stock / total) * 100 : 0,
+        });
+      }
+      if (cash > 0) {
+        allocations.push({
+          key: 'cash:all',
+          label: '現金',
+          kind: 'cash',
+          valueTwd: cash,
+          weightPct: total > 0 ? (cash / total) * 100 : 0,
+        });
+      }
+    }
+
+    const snap = {
+      date: input.date,
+      totalAssetsTwd: total,
+      allocations,
+      totalStockTwd: stock,
+      totalCashTwd: cash,
+    };
+    if (cost !== undefined) {
+      snap.totalCostBasisTwd = cost;
+      snap.unrealizedPlTwd = stock - cost;
+    }
+    if (typeof input.note === 'string' && input.note.trim()) {
+      snap.note = input.note.trim().slice(0, 240);
+    }
+    return isDailySnapshot(snap) ? snap : null;
+  }
+
+  function deleteDailySnapshot(history, date) {
+    if (!Array.isArray(history)) return [];
+    return history
+      .filter((row) => isDailySnapshot(row) && row.date !== date)
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  function filterHistoryByRange(history, rangeKey) {
+    const sorted = (Array.isArray(history) ? history : []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (!sorted.length || !rangeKey || rangeKey === 'ALL') return sorted;
+    const latestDate = sorted[sorted.length - 1].date;
+    const latestMs = Date.parse(`${latestDate}T00:00:00Z`);
+    if (rangeKey === 'YTD') {
+      const yearPrefix = `${latestDate.slice(0, 4)}-`;
+      return sorted.filter((row) => row.date.startsWith(yearPrefix));
+    }
+    const daysMap = { '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
+    const days = daysMap[rangeKey];
+    if (!days) return sorted;
+    const cutoff = latestMs - days * 86400 * 1000;
+    return sorted.filter((row) => Date.parse(`${row.date}T00:00:00Z`) >= cutoff);
+  }
+
+  function aggregateHistory(history, granularity) {
+    const sorted = (Array.isArray(history) ? history : []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (!sorted.length || !granularity || granularity === '1d') return sorted;
+    const buckets = new Map();
+    for (const row of sorted) {
+      let key = row.date;
+      if (granularity === '1mo') {
+        key = row.date.slice(0, 7);
+      } else if (granularity === '1wk') {
+        const dt = new Date(`${row.date}T00:00:00Z`);
+        const day = dt.getUTCDay() || 7;
+        dt.setUTCDate(dt.getUTCDate() + 4 - day);
+        const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+        const weekNo = Math.ceil(((dt - yearStart) / 86400000 + 1) / 7);
+        key = `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+      }
+      buckets.set(key, row);
+    }
+    return Array.from(buckets.values());
+  }
+
+  function snapshotCashTwd(snap) {
+    if (!snap) return 0;
+    if (validNumber(snap.totalCashTwd)) return snap.totalCashTwd;
+    return (snap.allocations || [])
+      .filter((a) => a.kind === 'cash')
+      .reduce((sum, a) => sum + (a.valueTwd || 0), 0);
+  }
+
+  function computeAnnualMatrix(history) {
+    const sorted = (Array.isArray(history) ? history : []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (!sorted.length) return [];
+    const monthlyEnds = aggregateHistory(sorted, '1mo');
+    const monthIdxMap = new Map(monthlyEnds.map((s, idx) => [s.date.slice(0, 7), idx]));
+    const years = Array.from(new Set(sorted.map((s) => s.date.slice(0, 4)))).sort();
+
+    return years.map((year) => {
+      const yearRows = sorted.filter((s) => s.date.startsWith(`${year}-`));
+      const prevYearEnd = sorted.filter((s) => Number(s.date.slice(0, 4)) === Number(year) - 1).pop();
+      const baseSnap = prevYearEnd || yearRows[0];
+      const endSnap = yearRows[yearRows.length - 1];
+      const netChangeTwd = endSnap.totalAssetsTwd - baseSnap.totalAssetsTwd;
+      const netChangePct = baseSnap.totalAssetsTwd > 0 ? (netChangeTwd / baseSnap.totalAssetsTwd) * 100 : 0;
+      const endCashPct = endSnap.totalAssetsTwd > 0 ? (snapshotCashTwd(endSnap) / endSnap.totalAssetsTwd) * 100 : 0;
+
+      const months = {};
+      for (let m = 1; m <= 12; m++) {
+        const ym = `${year}-${String(m).padStart(2, '0')}`;
+        const mIdx = monthIdxMap.get(ym);
+        if (mIdx === undefined) {
+          months[m] = null;
+          continue;
+        }
+        const cellSnap = monthlyEnds[mIdx];
+        const prevEnd = mIdx > 0 ? monthlyEnds[mIdx - 1] : sorted[0];
+        const pctChange =
+          prevEnd && prevEnd.totalAssetsTwd > 0
+            ? ((cellSnap.totalAssetsTwd - prevEnd.totalAssetsTwd) / prevEnd.totalAssetsTwd) * 100
+            : 0;
+        months[m] = {
+          date: cellSnap.date,
+          totalAssetsTwd: cellSnap.totalAssetsTwd,
+          pctChange,
+        };
+      }
+
+      return {
+        year,
+        months,
+        baseAssetsTwd: baseSnap.totalAssetsTwd,
+        endAssetsTwd: endSnap.totalAssetsTwd,
+        netChangeTwd,
+        netChangePct,
+        endCashPct,
+      };
+    });
   }
 
   function createDemoData() {
@@ -524,20 +710,72 @@
     };
     const baseEval = evaluatePortfolio(portfolio, snapshot);
     const history = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const ds = taipeiDate(d);
-      const factor = 1 - i * 0.008 + ((i % 2 === 0 ? 1 : -1) * 0.004);
-      const snap = buildDailySnapshot(baseEval, ds, portfolio.cash, snapshot.fx.rates);
-      if (snap) {
-        snap.totalAssetsTwd = Math.round(snap.totalAssetsTwd * factor);
-        snap.allocations = snap.allocations.map((a) => ({
-          ...a,
-          valueTwd: Math.round(a.valueTwd * factor),
-        }));
-        history.push(snap);
+    const totalDays = 450; // ~15 months spanning prior year + current year
+    const startMs = Date.parse(`${today}T00:00:00Z`) - totalDays * 86400 * 1000;
+    const endMs = Date.parse(`${today}T00:00:00Z`);
+
+    let step = 0;
+    for (let ms = startMs; ms <= endMs; ms += 86400 * 1000) {
+      const dt = new Date(ms);
+      const day = dt.getUTCDay();
+      const ds = dt.toISOString().slice(0, 10);
+      if ((day === 0 || day === 6) && ds !== today) continue;
+
+      const progress = (ms - startMs) / Math.max(1, endMs - startMs);
+      const wave = Math.sin(step * 0.16) * 0.018 + Math.cos(step * 0.045) * 0.025;
+      const stockFactor = ds === today ? 1 : 0.72 + progress * 0.28 + wave;
+      const cashFactor = ds === today ? 1 : 0.85 + progress * 0.15 + Math.sin(step * 0.08) * 0.01;
+      const costFactor = ds === today ? 1 : 0.78 + progress * 0.22;
+
+      const stockTwd = Math.round((baseEval.totalStockTwd || 0) * stockFactor);
+      const cashTwd = Math.round((baseEval.totalCashTwd || 0) * cashFactor);
+      const totalAssetsTwd = stockTwd + cashTwd;
+      const costBasisTwd = Math.round((baseEval.totalCostBasisTwd || 0) * costFactor);
+      const unrealizedPlTwd = stockTwd - costBasisTwd;
+
+      const rawHoldingAllocs = (baseEval.holdings || []).map((row, hIdx) => {
+        const hWave = ds === today ? 1 : 1 + Math.sin(step * 0.03 + hIdx * 1.4) * 0.06;
+        return {
+          key: `holding:${row.instrument.market}:${row.instrument.symbol}`,
+          label: row.instrument.name || row.instrument.symbol,
+          kind: 'holding',
+          rawVal: (row.currentValueTwd || 0) * hWave,
+        };
+      });
+      const rawSum = rawHoldingAllocs.reduce((s, a) => s + a.rawVal, 0) || 1;
+      const allocations = rawHoldingAllocs.map((a) => {
+        const valueTwd = Math.round((a.rawVal / rawSum) * stockTwd);
+        return {
+          key: a.key,
+          label: a.label,
+          kind: 'holding',
+          valueTwd,
+          weightPct: totalAssetsTwd > 0 ? (valueTwd / totalAssetsTwd) * 100 : 0,
+        };
+      });
+      if (cashTwd > 0) {
+        allocations.push({
+          key: 'cash:all',
+          label: '現金',
+          kind: 'cash',
+          valueTwd: cashTwd,
+          weightPct: totalAssetsTwd > 0 ? (cashTwd / totalAssetsTwd) * 100 : 0,
+        });
       }
+
+      const snap = {
+        date: ds,
+        totalAssetsTwd,
+        allocations,
+        totalStockTwd: stockTwd,
+        totalCashTwd: cashTwd,
+        totalCostBasisTwd: costBasisTwd,
+        unrealizedPlTwd,
+        fxRates: { ...snapshot.fx.rates },
+      };
+      if (ds === today) snap.note = '示範即時快照';
+      history.push(snap);
+      step += 1;
     }
     return { portfolio, snapshot, history };
   }
@@ -569,6 +807,11 @@
     buildDailySnapshot,
     upsertDailySnapshot,
     parseDailyHistory,
+    createManualSnapshot,
+    deleteDailySnapshot,
+    filterHistoryByRange,
+    aggregateHistory,
+    computeAnnualMatrix,
     createDemoData,
   };
 

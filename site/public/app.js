@@ -79,6 +79,10 @@
     theme: localStorage.getItem('qt_theme') || 'bloomberg',
     kdir: localStorage.getItem('qt_kdir') || 'intl',
     kfill: localStorage.getItem('qt_kfill') || 'solid',
+    crosshairSync: {
+      vertical: localStorage.getItem('qt_sync_crosshair_v') !== '0',
+      horizontal: localStorage.getItem('qt_sync_crosshair_h') !== '0'
+    },
     symbol: '',
     activeView: 'terminal',
     sidebar: {
@@ -213,6 +217,72 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  function getWeekMondayKey(isoDate) {
+    if (!isoDate || typeof isoDate !== 'string') return '';
+    const parts = isoDate.split('-');
+    if (parts.length !== 3) return isoDate;
+    const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+    if (Number.isNaN(d.getTime())) return isoDate;
+    const dow = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() - (dow - 1));
+    return d.toISOString().slice(0, 10);
+  }
+
+  function getMonthKey(isoDate) {
+    return typeof isoDate === 'string' ? isoDate.slice(0, 7) : '';
+  }
+
+  function mapDailyToSecondaryTime(dailyDate, secondaryBars, secondaryTf) {
+    if (!dailyDate || !Array.isArray(secondaryBars) || !secondaryBars.length) return null;
+    const isMonthly = secondaryTf === 'monthly';
+    const targetKey = isMonthly ? getMonthKey(dailyDate) : getWeekMondayKey(dailyDate);
+    for (let i = secondaryBars.length - 1; i >= 0; i--) {
+      const bDate = secondaryBars[i].date;
+      const bKey = isMonthly ? getMonthKey(bDate) : getWeekMondayKey(bDate);
+      if (bKey === targetKey) return bDate;
+    }
+    if (dailyDate >= secondaryBars[0].date) {
+      for (let i = secondaryBars.length - 1; i >= 0; i--) {
+        if (secondaryBars[i].date <= dailyDate) return secondaryBars[i].date;
+      }
+    }
+    return null;
+  }
+
+  function mapSecondaryToDailyTime(secDate, dailyBars, secondaryTf) {
+    if (!secDate || !Array.isArray(dailyBars) || !dailyBars.length) return null;
+    const isMonthly = secondaryTf === 'monthly';
+    const targetKey = isMonthly ? getMonthKey(secDate) : getWeekMondayKey(secDate);
+    for (let i = dailyBars.length - 1; i >= 0; i--) {
+      const bDate = dailyBars[i].date;
+      const bKey = isMonthly ? getMonthKey(bDate) : getWeekMondayKey(bDate);
+      if (bKey === targetKey) return bDate;
+    }
+    return null;
+  }
+
+  function syncCrosshairBetweenCharts(sourceKind, payload) {
+    const targetChart = sourceKind === 'daily' ? weeklyChart : dailyChart;
+    const showVert = Boolean(state.crosshairSync && state.crosshairSync.vertical);
+    const showHorz = Boolean(state.crosshairSync && state.crosshairSync.horizontal);
+    if (!payload || (!showVert && !showHorz)) {
+      targetChart.clearSyncedCrosshair();
+      return;
+    }
+    let mappedTime = null;
+    if (showVert && payload.time) {
+      mappedTime = sourceKind === 'daily'
+        ? mapDailyToSecondaryTime(payload.time, weeklyChart.bars, state.secondaryTf)
+        : mapSecondaryToDailyTime(payload.time, dailyChart.bars, state.secondaryTf);
+    }
+    targetChart.setSyncedCrosshair({
+      time: mappedTime,
+      price: payload.price,
+      showVert,
+      showHorz
+    });
+  }
+
   const dailyChart = new TVCandlestickChart(
     document.getElementById('dailyChartContainer'),
     document.getElementById('dailyDrawOverlay'),
@@ -224,7 +294,8 @@
         state.dailyHovering = Boolean(entry);
         const asset = ASSETS[state.symbol];
         if (asset) updateOhlcv('daily', entry, asset);
-      }
+      },
+      onCrosshairMove: (payload) => syncCrosshairBetweenCharts('daily', payload)
     }
   );
 
@@ -238,7 +309,8 @@
       onHover: (entry) => {
         const asset = ASSETS[state.symbol];
         if (asset) updateOhlcv('weekly', entry, asset);
-      }
+      },
+      onCrosshairMove: (payload) => syncCrosshairBetweenCharts('weekly', payload)
     }
   );
 
@@ -539,6 +611,21 @@
     return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   }
 
+  function syncCrosshairButtonsFromState() {
+    const vBtn = document.getElementById('btnSyncCrosshairV');
+    const hBtn = document.getElementById('btnSyncCrosshairH');
+    const vOn = Boolean(state.crosshairSync && state.crosshairSync.vertical);
+    const hOn = Boolean(state.crosshairSync && state.crosshairSync.horizontal);
+    if (vBtn) {
+      vBtn.classList.toggle('active', vOn);
+      vBtn.setAttribute('aria-pressed', vOn ? 'true' : 'false');
+    }
+    if (hBtn) {
+      hBtn.classList.toggle('active', hOn);
+      hBtn.setAttribute('aria-pressed', hOn ? 'true' : 'false');
+    }
+  }
+
   function applyThemeAttrs() {
     const root = document.documentElement;
     root.setAttribute('data-theme', state.theme);
@@ -554,6 +641,7 @@
     document.querySelectorAll('#kfillSwitcher .t-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.kfillVal === state.kfill);
     });
+    syncCrosshairButtonsFromState();
   }
 
   function renderTimestamps(asset) {
@@ -3251,6 +3339,10 @@
       },
       expandedChart: state.expandedChart,
       secondaryTf: state.secondaryTf,
+      crosshairSync: {
+        vertical: Boolean(state.crosshairSync && state.crosshairSync.vertical),
+        horizontal: Boolean(state.crosshairSync && state.crosshairSync.horizontal)
+      },
       daily: { ...state.daily },
       weekly: { ...state.weekly },
       paramBars: {
@@ -3321,6 +3413,7 @@
       });
     }
 
+    syncCrosshairButtonsFromState();
     syncChartUiButtonsFromCharts();
   }
 
@@ -3338,6 +3431,16 @@
     if (snap.mcVolMode === 'hv20' || snap.mcVolMode === 'hv60') state.mcVolMode = snap.mcVolMode;
     state.expandedChart = snap.expandedChart === 'daily' || snap.expandedChart === 'weekly' ? snap.expandedChart : null;
     state.secondaryTf = snap.secondaryTf === 'monthly' ? 'monthly' : 'weekly';
+    if (snap.crosshairSync && typeof snap.crosshairSync === 'object') {
+      if (typeof snap.crosshairSync.vertical === 'boolean') {
+        state.crosshairSync.vertical = snap.crosshairSync.vertical;
+        localStorage.setItem('qt_sync_crosshair_v', snap.crosshairSync.vertical ? '1' : '0');
+      }
+      if (typeof snap.crosshairSync.horizontal === 'boolean') {
+        state.crosshairSync.horizontal = snap.crosshairSync.horizontal;
+        localStorage.setItem('qt_sync_crosshair_h', snap.crosshairSync.horizontal ? '1' : '0');
+      }
+    }
 
     if (snap.daily && typeof snap.daily === 'object') Object.assign(state.daily, snap.daily);
     if (snap.weekly && typeof snap.weekly === 'object') Object.assign(state.weekly, snap.weekly);
@@ -4042,6 +4145,22 @@
       requestAnimationFrame(refreshAllThemesAndCharts);
     });
 
+    const crosshairSyncSwitcher = document.getElementById('crosshairSyncSwitcher');
+    if (crosshairSyncSwitcher) {
+      crosshairSyncSwitcher.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sync-axis]');
+        if (!btn) return;
+        const axis = btn.dataset.syncAxis;
+        if (axis !== 'vertical' && axis !== 'horizontal') return;
+        const next = !state.crosshairSync[axis];
+        state.crosshairSync[axis] = next;
+        localStorage.setItem(axis === 'vertical' ? 'qt_sync_crosshair_v' : 'qt_sync_crosshair_h', next ? '1' : '0');
+        syncCrosshairButtonsFromState();
+        dailyChart.clearSyncedCrosshair();
+        weeklyChart.clearSyncedCrosshair();
+      });
+    }
+
     // Secondary timeframe switch (週k / 月k)
     const tfSwitch = document.getElementById('secondaryTfSwitch');
     if (tfSwitch) {
@@ -4053,6 +4172,8 @@
         state.secondaryTf = tf;
         tfSwitch.querySelectorAll('.tf-btn').forEach((b) => b.classList.toggle('active', b === btn));
         updateSecondaryRangeBtns();
+        dailyChart.clearSyncedCrosshair();
+        weeklyChart.clearSyncedCrosshair();
         const asset = ASSETS[state.symbol];
         if (asset) renderWeeklyChart(asset, false);
       });

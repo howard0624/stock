@@ -83,12 +83,24 @@
 
 ---
 
-## 4. 每日淨值快照 (`history[]`)
+## 4. 雙分頁決策工作台與每日淨值快照 (`history[]`)
+
+記帳工作區頂部提供 **`總覽 Overview`**（5 格 KPI、現金帳戶、持股明細與配置比較／再平衡雷達）與 **`快照與年度 Snapshots · 時光機`** 雙分頁：
+
+### 4.1 每日快照資料模型
 
 每次估值完整（所有持股均有報價且所需匯率齊全）時，前端呼叫 `buildDailySnapshot()` 依台北時間日期（`YYYY-MM-DD`）產生當日快照並透過 `upsertDailySnapshot()` 寫入 `history[]`：
 
 - `date`：ISO 日期字串（同日重複更新採覆寫）
 - `totalAssetsTwd`：當日總資產（TWD）
 - `allocations[]`：各持股（`kind: "holding"`）與各幣別現金（`kind: "cash"`）的 `valueTwd` 與 `weightPct`
+- 選填擴充欄位（向下相容既有 3 欄位資料，並由 `server.py` `_sanitize_portfolio_history()` 驗證持久化）：`totalStockTwd`、`totalCashTwd`、`totalCostBasisTwd`、`unrealizedPlTwd`、`fxRates`、`note`（上限 240 字元）
+
+### 4.2 快照走勢圖、時光機與跨年度熱力矩陣
+
+- **資產快照歷史走勢圖**：以個股分色堆疊區域呈現資產組成，支援 `日 (1d) / 週 (1wk) / 月 (1mo)` 粒度聚合與 `1M / 3M / 6M / YTD / 1Y / ALL` 區間篩選，並以黃色虛線標示時光機游標。
+- **時光機回放與 `A → B` 雙期比較**：透過時間軸滑桿或快速跳轉（`去年底` / `YTD 起點` / `LIVE 最新`）檢視任意歷史快照 KPI 與雙圓餅配置，亦可 **`釘選基準日 A`** 計算兩個時間點的資產、現金與各標的權重差額。
+- **跨年度月變化熱力矩陣**：單表彙整各年度 `1月~12月` 月度總資產變化率熱力格及 `期初 / 期末 / 年變化 / 現金比`（採純總資產變化口徑），點擊任一月份格立即定位時光機至該月底快照。
+- **手動補登與刪除**：支援透過 **`+ 手動補登快照`** 表單補寫歷史日期的股票／現金／成本／備註（`createManualSnapshot`），並可於下方分頁紀錄表執行定位、設為基準 A 或刪除（`deleteDailySnapshot`）。
 
 前端同時於 `localStorage` 保留本地備份，並透過 `POST /api/portfolio` 同步持久化至 `portfolio_ledger.json`。

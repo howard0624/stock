@@ -38,8 +38,8 @@
 | 章節 | 說明 |
 | :--- | :--- |
 | [預測引擎與開倉模型](forecast-engine.md) | QuantGlass Gateway / Worker 架構、4 模型規格、SSE 串流、本地 GBM 蒙地卡羅與斐波那契開倉邏輯 |
-| [多市場獨立記帳與再平衡](portfolio-management.md) | 帳本 Schema、跨市場幣別換算、目標權重偏離度、整股再平衡演算法與每日淨值快照 |
-| [圖表系統與技術指標](charting-and-indicators.md) | Lightweight Charts 雙欄聯動、內建指標與 Pine 風格疊加層（LIQ / SR/VP / SMV / PE / 融資）、繪圖工具 |
+| [多市場獨立記帳與再平衡](portfolio-management.md) | 帳本 Schema、跨市場幣別換算、目標權重偏離度、整股再平衡、雙分頁快照時光機與跨年度熱力矩陣 |
+| [圖表系統與技術指標](charting-and-indicators.md) | Lightweight Charts 雙欄與十字線連動、內建指標與 Pine 風格疊加層（LIQ / SR/VP / SMV / PE / 融資）、繪圖工具 |
 | [資料來源與 HTTP API 規格](data-sources-and-api.md) | Yahoo Finance / 美國財政部 / FinMind / FINRA 等資料管線、TTL 快取與完整 REST / SSE API |
 | [系統架構與部署指南](architecture.md) | 零依賴後端、子程序生命週期、環境變數優先順序、啟動腳本與目錄結構 |
 | [常見問題（FAQ）](faq.md) | 免數據源／免下載歷史資料、Pine Script 與自寫指標、交易所連線、`F11` 全螢幕排版、4 模型來源與 `MU` / `SNDK` 拆股說明 |

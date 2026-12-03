@@ -9,6 +9,12 @@
 ## [2026-12-03]
 
 ### Added（新增）
+- **日／週／月 K 線十字線連動**：於頂部控制列新增 `垂直連動`（依週一／月份對齊日 K 與週／月 K 時間軸）與 `水平連動`（對齊價格水準），支援獨立開關與工作區狀態儲存／還原。
+- **獨立記帳雙分頁、快照時光機與跨年度熱力矩陣**：
+  - 新增 **`總覽 Overview`** 與 **`快照與年度 Snapshots · 時光機`** 雙分頁，提供個股分色堆疊區域圖、`日 / 週 / 月` 粒度與 `1M–ALL` 區間切換。
+  - 支援時光機時間軸滑桿、快速跳轉（去年底 / YTD / LIVE）、**`釘選基準日 A`**（`A → B` 雙期資產與權重差額比較）、唯讀快照預覽卡與分頁快照管理表。
+  - 新增 **跨年度月變化熱力矩陣 × 年度績效總表**（`1月~12月` 熱力格與年度期初／期末／年變化／現金比，點擊月份格直接定位時光機）。
+  - 擴充 `server.py` 與 `portfolio-engine.js` 快照欄位（`totalStockTwd`、`totalCashTwd`、`totalCostBasisTwd`、`unrealizedPlTwd`、`fxRates`、`note`），支援 **`+ 手動補登快照`**、單筆刪除快照，並將 Demo Mode 擴展為約 15 個月跨年度日快照。
 - **價格每 10 分鐘自動整理**：於 `site/public/app.js` 與 `site/public/portfolio-ui.js` 新增定時刷新機制，每 10 分鐘自動同步頂部跨資產報價條、總經指標、自選股、當前標的日／週 K 線（保留縮放視角與畫線，不中斷預測串流）以及投資組合持股報價。
 - **Read the Docs 文件站與常見問題**：新增 `.readthedocs.yaml`、`mkdocs.yml`、`docs/requirements.txt`、`docs/index.md`、`docs/faq.md`（涵蓋資料來源、更新頻率、4 模型與 MC 輸入／輸出／GitHub Source、以及 `MU` / `SNDK` 價格與拆股說明）與 `CHANGELOG.md`。
 - **關閉自動啟動選項**：`server.py` 新增 `--no-models` CLI 參數（同步對應 `start_platform.ps1 -NoModels` 與 `start.sh --no-models`），可按需停用開機自動喚起 4 模型服務。

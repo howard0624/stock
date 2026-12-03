@@ -49,13 +49,13 @@
 | 方法 | 路徑 | 參數 / Body | 說明 |
 | :---: | :--- | :--- | :--- |
 | `GET` | `/api/portfolio` | — | 讀取 `portfolio_ledger.json`（檔案不存在時回傳預設空帳本） |
-| `POST` | `/api/portfolio` | JSON Ledger Body | 驗證並寫入 `portfolio_ledger.json` |
+| `POST` | `/api/portfolio` | JSON Ledger Body | 驗證並寫入 `portfolio_ledger.json`（含擴充每日快照欄位 `totalStockTwd`、`totalCashTwd`、`totalCostBasisTwd`、`unrealizedPlTwd`、`fxRates`、`note`） |
 | `GET` | `/api/portfolio/resolve` | `symbol`、`market` (`AUTO` \| `TW` \| `TWO` \| `US` \| `JP`) | 自動解析標的市場別與最新參考價 |
 | `POST` | `/api/portfolio/quotes` | JSON 持股／幣別清單 | 批次抓取記帳標的報價與 `USD/TWD`、`JPY/TWD` 匯率 |
 | `GET` | `/api/watchlist` | — | 讀取 `watchlist.json`（範例見 `examples/watchlist.example.json`） |
 | `POST` | `/api/watchlist` | `{ symbol, name? }` | 新增自選股至 `watchlist.json` |
 | `DELETE` | `/api/watchlist` | `?symbol=<SYM>` 或 JSON Body | 自 `watchlist.json` 移除指定標的 |
-| `GET` | `/api/state` | — | 讀取 `saved_state.json`（圖表佈局、畫線、主題與指標設定） |
+| `GET` | `/api/state` | — | 讀取 `saved_state.json`（圖表佈局、十字線連動設定、畫線、主題與指標參數） |
 | `POST` | `/api/state` | JSON State Body | 儲存工作區狀態至 `saved_state.json` |
 | `DELETE` | `/api/state` | — | 清除 `saved_state.json` |
 | `POST` | `/api/shutdown` | `{ "confirm": true }` | 安全關閉所有由終端啟動的 QuantGlass 子程序並終止 `server.py` |

@@ -54,6 +54,7 @@
       this.indicatorSvg = opts.indicatorSvg || null;
       this.paneLegendsEl = opts.paneLegendsEl || null;
       this.onHover = opts.onHover || function () {};
+      this.onCrosshairMove = typeof opts.onCrosshairMove === 'function' ? opts.onCrosshairMove : null;
       this.defaultVisibleBars = opts.defaultVisibleBars || 140;
       this.visibleBars = this.defaultVisibleBars;
       this.clipId = `clip_${container.id || Math.random().toString(36).slice(2, 8)}`;
@@ -70,6 +71,9 @@
       this.pendingDraw = null;
       this.hoverPoint = null;
       this.lastHoverEntry = null;
+      this._syncingRemote = false;
+      this._remoteCrosshairActive = false;
+      this._crosshairVis = { vert: true, horz: true };
 
       this.activeTool = 'crosshair';
       this.magnet = false;
@@ -272,17 +276,40 @@
     }
 
     _bindChartEvents() {
+      this.container.addEventListener('pointerenter', () => {
+        this._remoteCrosshairActive = false;
+        this._setCrosshairLinesVisible(true, true);
+      }, { passive: true });
+
       this.chart.subscribeCrosshairMove((param) => {
-        if (!param || !param.time) {
+        if (this._syncingRemote) return;
+        if (param && param.point) {
+          this._remoteCrosshairActive = false;
+          this._setCrosshairLinesVisible(true, true);
+        }
+        if (!param || (!param.time && !param.point)) {
           this.lastHoverEntry = null;
           this._renderPaneLegends(null);
           this.onHover(null);
+          if (this.onCrosshairMove) this.onCrosshairMove(null);
           return;
         }
-        const entry = this.barMap.get(param.time) || null;
+        const entry = param.time ? (this.barMap.get(param.time) || null) : null;
+        let hoverPrice = null;
+        if (
+          param.point &&
+          Number.isFinite(param.point.y) &&
+          (param.paneIndex === undefined || param.paneIndex === 0)
+        ) {
+          const rawP = this.candleSeries.coordinateToPrice(param.point.y);
+          if (Number.isFinite(rawP)) hoverPrice = rawP;
+        }
         this.lastHoverEntry = entry;
         this._renderPaneLegends(entry);
         this.onHover(entry);
+        if (this.onCrosshairMove) {
+          this.onCrosshairMove({ time: param.time || null, price: hoverPrice, entry });
+        }
       });
 
       this.chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
@@ -393,9 +420,15 @@
           if (b) {
             const entry = this.barMap.get(b.date);
             if (entry) this.onHover(entry);
+            this._syncingRemote = true;
             try {
               this.chart.setCrosshairPosition(pt.price, b.date, this.candleSeries);
-            } catch (_) {}
+            } catch (_) {} finally {
+              this._syncingRemote = false;
+            }
+            if (this.onCrosshairMove) {
+              this.onCrosshairMove({ time: b.date, price: pt.price, entry: entry || null });
+            }
           }
           if (this.pendingDraw) {
             this.pendingDraw.p2 = pt;
@@ -410,10 +443,14 @@
           this._renderDrawings();
         }
         if (this.activeTool !== 'crosshair') {
+          this._syncingRemote = true;
           try {
             this.chart.clearCrosshairPosition();
-          } catch (_) {}
+          } catch (_) {} finally {
+            this._syncingRemote = false;
+          }
           this.onHover(null);
+          if (this.onCrosshairMove) this.onCrosshairMove(null);
         }
       });
 
@@ -457,6 +494,83 @@
         }
       });
       this._renderDrawings();
+    }
+
+    _setCrosshairLinesVisible(vert, horz) {
+      if (this._crosshairVis.vert === vert && this._crosshairVis.horz === horz) return;
+      this.chart.applyOptions({
+        crosshair: {
+          vertLine: { visible: vert, labelVisible: vert },
+          horzLine: { visible: horz, labelVisible: horz }
+        }
+      });
+      this._crosshairVis = { vert, horz };
+    }
+
+    setSyncedCrosshair(payload) {
+      if (!this.bars.length || !payload) {
+        this.clearSyncedCrosshair();
+        return;
+      }
+      const { time, price, showVert, showHorz } = payload;
+      const useVert = Boolean(showVert && time && this.barMap.has(time));
+      const useHorz = Boolean(showHorz && Number.isFinite(price));
+      if (!useVert && !useHorz) {
+        this.clearSyncedCrosshair();
+        return;
+      }
+
+      let targetTime = null;
+      if (useVert) {
+        targetTime = time;
+      } else {
+        const range = this.chart.timeScale().getVisibleLogicalRange();
+        let idx = this.bars.length - 1;
+        if (range && Number.isFinite(range.from) && Number.isFinite(range.to)) {
+          idx = Math.max(0, Math.min(this.bars.length - 1, Math.round((range.from + range.to) / 2)));
+        }
+        targetTime = this.bars[idx].date;
+      }
+
+      const barEntry = this.barMap.get(targetTime);
+      const targetPrice = useHorz
+        ? price
+        : ((barEntry && Number.isFinite(barEntry.close)) ? barEntry.close : this.bars[this.bars.length - 1].close);
+
+      this._remoteCrosshairActive = true;
+      this._setCrosshairLinesVisible(useVert, useHorz);
+      this._syncingRemote = true;
+      try {
+        this.chart.setCrosshairPosition(targetPrice, targetTime, this.candleSeries);
+      } catch (_) {} finally {
+        this._syncingRemote = false;
+      }
+
+      if (useVert) {
+        const entry = barEntry || null;
+        this.lastHoverEntry = entry;
+        this._renderPaneLegends(entry);
+        this.onHover(entry);
+      } else if (this.lastHoverEntry !== null) {
+        this.lastHoverEntry = null;
+        this._renderPaneLegends(null);
+        this.onHover(null);
+      }
+    }
+
+    clearSyncedCrosshair() {
+      if (!this._remoteCrosshairActive) return;
+      this._remoteCrosshairActive = false;
+      this._syncingRemote = true;
+      try {
+        this.chart.clearCrosshairPosition();
+      } catch (_) {} finally {
+        this._syncingRemote = false;
+      }
+      this._setCrosshairLinesVisible(true, true);
+      this.lastHoverEntry = null;
+      this._renderPaneLegends(null);
+      this.onHover(null);
     }
 
     setGridVisible(visible) {

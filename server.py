@@ -1317,7 +1317,33 @@ def _sanitize_portfolio_history(raw_history: object) -> list[dict]:
                 }
             )
         if ok:
-            by_date[date] = {"date": date, "totalAssetsTwd": float(total), "allocations": valid_allocs}
+            entry: dict = {
+                "date": date,
+                "totalAssetsTwd": float(total),
+                "allocations": valid_allocs,
+            }
+            for num_key in ("totalStockTwd", "totalCashTwd", "totalCostBasisTwd"):
+                val = row.get(num_key)
+                if _is_finite_num(val) and float(val) >= 0:
+                    entry[num_key] = float(val)
+            pl_val = row.get("unrealizedPlTwd")
+            if _is_finite_num(pl_val):
+                entry["unrealizedPlTwd"] = float(pl_val)
+            raw_fx = row.get("fxRates")
+            if isinstance(raw_fx, dict):
+                clean_fx = {}
+                for cur in ("TWD", "USD", "JPY"):
+                    r = raw_fx.get(cur)
+                    if _is_finite_num(r) and float(r) > 0:
+                        clean_fx[cur] = float(r)
+                if clean_fx:
+                    entry["fxRates"] = clean_fx
+            raw_note = row.get("note")
+            if isinstance(raw_note, str):
+                cleaned_note = raw_note.strip()[:240]
+                if cleaned_note:
+                    entry["note"] = cleaned_note
+            by_date[date] = entry
     return [by_date[d] for d in sorted(by_date)]
 
 

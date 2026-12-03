@@ -27,6 +27,12 @@
     editingKey: null, // null or `${market}:${symbol}`
     manualModalKey: null,
     comparisonSort: 'current-desc',
+    activeTab: 'overview', // 'overview' | 'snapshots'
+    rangeFilter: '3M', // '1M' | '3M' | '6M' | 'YTD' | '1Y' | 'ALL'
+    granularity: '1d', // '1d' | '1wk' | '1mo'
+    scrubDate: null,
+    pinnedDate: null,
+    showAddSnapForm: false,
     historyPage: 0,
     historyPageSize: 10,
     ledger: {
@@ -499,10 +505,16 @@
     const snapData = state.ledger.quoteCache;
     const fxRates = snapData && snapData.fx ? snapData.fx.rates : undefined;
     const today = eng.taipeiDate();
-    const next = eng.buildDailySnapshot(valuation, today, state.ledger.portfolio.cash, fxRates);
+    const existing = state.ledger.history.find((h) => h.date === today);
+    const next = eng.buildDailySnapshot(
+      valuation,
+      today,
+      state.ledger.portfolio.cash,
+      fxRates,
+      existing && existing.note ? existing.note : undefined
+    );
     if (!next) return false;
 
-    const existing = state.ledger.history.find((h) => h.date === today);
     if (existing && JSON.stringify(existing) === JSON.stringify(next)) return false;
     state.ledger.history = eng.upsertDailySnapshot(state.ledger.history, next);
     return true;
@@ -1000,40 +1012,54 @@
     `;
   }
 
-  function renderHistoryTrendsHtml(snapshots) {
-    const history = (snapshots || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-    const rows = history.slice(-30);
-    const pageSize = state.historyPageSize;
-    const pages = Math.max(1, Math.ceil(history.length / pageSize));
-    const activePage = Math.min(state.historyPage, pages - 1);
-    const visibleRows = history.slice().reverse().slice(activePage * pageSize, (activePage + 1) * pageSize);
+  function getChartHistoryRows(snapshots) {
+    const eng = E();
+    const ranged = eng.filterHistoryByRange(snapshots || [], state.rangeFilter);
+    return eng.aggregateHistory(ranged, state.granularity);
+  }
 
-    const width = 720;
-    const chartHeight = 196;
-    const pad = { left: 74, right: 14, top: 14, bottom: 26 };
-    const plotWidth = width - pad.left - pad.right;
-    const plotHeight = chartHeight - pad.top - pad.bottom;
-    const max = Math.max(1, ...rows.map((r) => r.totalAssetsTwd));
-    const x = (i) => pad.left + (rows.length <= 1 ? plotWidth / 2 : (i / (rows.length - 1)) * plotWidth);
-    const y = (val) => pad.top + (1 - val / max) * plotHeight;
+  function formatChartDateLabel(dateStr, rows) {
+    if (!rows || !rows.length) return dateStr || '';
+    const multiYear = rows[0].date.slice(0, 4) !== rows[rows.length - 1].date.slice(0, 4);
+    if (state.granularity === '1mo' || multiYear) return dateStr.slice(0, 7);
+    return dateStr.slice(5, 10);
+  }
 
+  function getSnapshotCashTwd(snap) {
+    if (!snap) return 0;
+    if (Number.isFinite(snap.totalCashTwd)) return snap.totalCashTwd;
+    return (snap.allocations || [])
+      .filter((a) => a.kind === 'cash')
+      .reduce((s, a) => s + (a.valueTwd || 0), 0);
+  }
+
+  function getSnapshotStockTwd(snap) {
+    if (!snap) return 0;
+    if (Number.isFinite(snap.totalStockTwd)) return snap.totalStockTwd;
+    return Math.max(0, (snap.totalAssetsTwd || 0) - getSnapshotCashTwd(snap));
+  }
+
+  function buildStackedSeries(rows, x, y) {
+    const eng = E();
     const keys = [];
-    const seenKeys = new Set();
-    const labels = new Map();
-    history.forEach((r) => {
+    const seen = new Set();
+    const meta = new Map();
+
+    rows.forEach((r) => {
       (r.allocations || []).forEach((item) => {
-        if (!seenKeys.has(item.key)) {
-          seenKeys.add(item.key);
+        if (!seen.has(item.key)) {
+          seen.add(item.key);
           keys.push(item.key);
+          const color =
+            item.kind === 'cash'
+              ? eng.CASH_COLOR
+              : meta.size < eng.ALLOCATION_PALETTE.length
+              ? eng.ALLOCATION_PALETTE[meta.size]
+              : `hsl(${(meta.size * 137.5) % 360}, 65%, 52%)`;
+          meta.set(item.key, { label: item.label || item.key, color });
         }
-        labels.set(item.key, item.label);
       });
     });
-
-    const colorMap = new Map(
-      keys.map((k, idx) => [k, `hsl(${(idx * 360) / Math.max(1, keys.length)} 68% 50%)`])
-    );
-    const colorOf = (k) => colorMap.get(k) || '#64748b';
 
     const cumulative = rows.map(() => 0);
     const areas = keys.map((key) => {
@@ -1045,72 +1071,271 @@
       const upper = cumulative.slice();
       const points =
         rows.length === 1
-          ? `${pad.left},${y(upper[0])} ${width - pad.right},${y(upper[0])} ${width - pad.right},${y(lower[0])} ${pad.left},${y(lower[0])}`
+          ? `${x(0).toFixed(1)},${y(upper[0]).toFixed(1)} ${(x(0) + 120).toFixed(1)},${y(upper[0]).toFixed(1)} ${(x(0) + 120).toFixed(1)},${y(lower[0]).toFixed(1)} ${x(0).toFixed(1)},${y(lower[0]).toFixed(1)}`
           : [
               ...upper.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`),
               ...lower.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).reverse(),
             ].join(' ');
-      return { key, points };
+      return { key, label: meta.get(key).label, color: meta.get(key).color, points };
     });
 
+    return {
+      areas,
+      legend: keys.map((k) => ({ key: k, ...meta.get(k) })),
+    };
+  }
+
+  function renderChartToolbarHtml(extraHtml) {
+    const grans = [
+      ['1d', '日'],
+      ['1wk', '週'],
+      ['1mo', '月'],
+    ];
+    const ranges = ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'];
+    return `
+      <div class="pf-chart-tools mono">
+        <div class="pf-gran-group" role="group" aria-label="週期">
+          ${grans
+            .map(
+              ([g, lbl]) =>
+                `<button type="button" class="pf-seg-btn ${state.granularity === g ? 'active' : ''}" data-pf-gran="${g}">${lbl}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="pf-range-group" role="group" aria-label="長度">
+          ${ranges
+            .map(
+              (r) =>
+                `<button type="button" class="pf-seg-btn ${state.rangeFilter === r ? 'active' : ''}" data-pf-range="${r}">${r}</button>`
+            )
+            .join('')}
+        </div>
+        ${extraHtml || ''}
+      </div>
+    `;
+  }
+
+  function renderSnapshotsTabHtml(portfolio, snapshots, evaluation) {
+    const eng = E();
+    const sortedAsc = (snapshots || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    const latestDate = sortedAsc.length ? sortedAsc[sortedAsc.length - 1].date : eng.taipeiDate();
+    if (!state.scrubDate || !sortedAsc.some((s) => s.date === state.scrubDate)) {
+      state.scrubDate = latestDate;
+    }
+    const scrubIdx = Math.max(0, sortedAsc.findIndex((s) => s.date === state.scrubDate));
+    const curSnap = sortedAsc.length ? sortedAsc[scrubIdx] : null;
+    const isLive = !curSnap || curSnap.date === latestDate;
+    const baseSnap = state.pinnedDate ? sortedAsc.find((s) => s.date === state.pinnedDate) || null : null;
+
+    const rows = getChartHistoryRows(sortedAsc);
+    const width = 880;
+    const height = 210;
+    const pad = { left: 70, right: 36, top: 16, bottom: 28 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const maxVal = Math.max(1, ...rows.map((r) => r.totalAssetsTwd || 0)) * 1.06;
+    const x = (i) => pad.left + (rows.length <= 1 ? plotW / 2 : (i / (rows.length - 1)) * plotW);
+    const y = (v) => pad.top + (1 - Math.max(0, v) / maxVal) * plotH;
+    const stacked = buildStackedSeries(rows, x, y);
     const line = rows.map((r, i) => `${x(i).toFixed(1)},${y(r.totalAssetsTwd).toFixed(1)}`).join(' ');
+    const scrubChartIdx = curSnap ? rows.findIndex((r) => r.date === curSnap.date) : -1;
+    const showDots = rows.length <= 90;
+
+    const colorMap = new Map(stacked.legend.map((it) => [it.key, it.color]));
+    const colorOf = (k) => colorMap.get(k) || '#64748b';
+
+    const annualRows = eng.computeAnnualMatrix(sortedAsc);
+    const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+    const prevYearEnd = sortedAsc.filter((s) => s.date.slice(0, 4) === String(Number(latestDate.slice(0, 4)) - 1)).pop();
+    const ytdStart = sortedAsc.find((s) => s.date.startsWith(`${latestDate.slice(0, 4)}-`));
+
+    const pageSize = state.historyPageSize;
+    const pages = Math.max(1, Math.ceil(sortedAsc.length / pageSize));
+    const activePage = Math.min(state.historyPage, pages - 1);
+    const visibleRows = sortedAsc.slice().reverse().slice(activePage * pageSize, (activePage + 1) * pageSize);
+
+    // Dual pies for Time-Machine preview card
+    const targetSlices = (portfolio.holdings || [])
+      .filter((h) => h.targetWeightPct > 0)
+      .map((h, idx) => ({
+        name: h.name || h.symbol,
+        pct: h.targetWeightPct,
+        color: colorOf(`holding:${h.market}:${String(h.symbol || '').trim().toUpperCase()}`) || eng.ALLOCATION_PALETTE[idx % eng.ALLOCATION_PALETTE.length],
+      }));
+    const cashTarget = Number(portfolio.targetCashWeightPct) || 0;
+    if (cashTarget > 0) targetSlices.push({ name: '現金', pct: cashTarget, color: eng.CASH_COLOR });
+
+    const snapSlices = curSnap
+      ? (curSnap.allocations || [])
+          .filter((a) => a.weightPct > 0)
+          .map((a) => ({ name: a.label, pct: a.weightPct, color: colorOf(a.key) }))
+      : [];
+
+    const curStock = curSnap ? getSnapshotStockTwd(curSnap) : 0;
+    const curCash = curSnap ? getSnapshotCashTwd(curSnap) : 0;
+    const curCost = curSnap && Number.isFinite(curSnap.totalCostBasisTwd) ? curSnap.totalCostBasisTwd : undefined;
+    const curPl =
+      curSnap && Number.isFinite(curSnap.unrealizedPlTwd)
+        ? curSnap.unrealizedPlTwd
+        : curCost !== undefined
+        ? curStock - curCost
+        : undefined;
+
+    const baseStock = baseSnap ? getSnapshotStockTwd(baseSnap) : undefined;
+    const baseCash = baseSnap ? getSnapshotCashTwd(baseSnap) : undefined;
 
     return `
+      <!-- Time-Machine Scrubber Bar -->
+      <section class="pane pf-panel pf-tm-bar">
+        <div class="pf-tm-top">
+          <div class="pf-tm-status mono">
+            <span class="pf-tm-badge ${isLive ? 'live' : 'replay'}">
+              ${isLive ? `● LIVE ${escapeHtml(latestDate)}` : `⏪ 時光機唯讀預覽：${escapeHtml(curSnap.date)}`}
+            </span>
+            ${
+              baseSnap
+                ? `<span class="pf-tm-pin-badge">📌 A→B 對比：${escapeHtml(baseSnap.date)} → ${escapeHtml(curSnap.date)}</span>`
+                : ''
+            }
+          </div>
+          <div class="pf-tm-actions mono">
+            ${
+              prevYearEnd
+                ? `<button type="button" class="t-btn" data-pf-jump="${escapeHtml(prevYearEnd.date)}">去年底</button>`
+                : ''
+            }
+            ${
+              ytdStart
+                ? `<button type="button" class="t-btn" data-pf-jump="${escapeHtml(ytdStart.date)}">今年起點</button>`
+                : ''
+            }
+            ${
+              curSnap
+                ? `<button type="button" class="t-btn ${baseSnap ? 'active' : ''}" id="pfTmPinBtn">${
+                    baseSnap ? `取消基準 (${escapeHtml(baseSnap.date)})` : `📌 釘選 ${escapeHtml(curSnap.date)} 為基準 A`
+                  }</button>`
+                : ''
+            }
+            ${
+              !isLive
+                ? `<button type="button" class="t-btn primary" id="pfTmBackLive">回到最新</button>`
+                : ''
+            }
+          </div>
+        </div>
+        ${
+          sortedAsc.length > 1
+            ? `
+          <div class="pf-tm-slider-row mono">
+            <span>${escapeHtml(sortedAsc[0].date)}</span>
+            <input type="range" id="pfTmSlider" min="0" max="${sortedAsc.length - 1}" value="${scrubIdx}" />
+            <span>${escapeHtml(latestDate)}</span>
+          </div>
+        `
+            : ''
+        }
+      </section>
+
+      <!-- Snapshot Stacked Area Chart + Manual Entry Form -->
       <section class="pane pf-panel">
         <div class="pane-head">
           <div class="head-left">
-            <h2 class="pane-title">每日資產歷史趨勢</h2>
-            <span class="pane-tag mono">${state.mode === 'demo' ? '示範資料' : '台北時間每日快照'} · 共 ${history.length} 筆</span>
+            <h2 class="pane-title">資產快照歷史走勢</h2>
+            <span class="pane-tag mono">${state.mode === 'demo' ? '示範資料' : '台北時間每日快照'} · 共 ${sortedAsc.length} 筆</span>
           </div>
-          <span class="pane-ts mono">走勢顯示最近 ${rows.length} 筆</span>
+          ${renderChartToolbarHtml(
+            `<button type="button" class="t-btn" id="pfToggleAddSnap">${state.showAddSnapForm ? '收合補登' : '+ 手動補登快照'}</button>`
+          )}
         </div>
         <div class="pf-history-body">
+          ${
+            state.showAddSnapForm
+              ? `
+            <form id="pfAddSnapForm" class="pf-add-snap-form">
+              <label class="pf-field">
+                <span>快照日期</span>
+                <input type="date" id="pfSnapDate" class="pf-input mono" value="${escapeHtml(latestDate)}" required />
+              </label>
+              <label class="pf-field">
+                <span>股票市值 (TWD)</span>
+                <input type="number" id="pfSnapStock" class="pf-input mono" min="0" step="any" value="${
+                  evaluation.complete && evaluation.totalStockTwd !== undefined ? Math.round(evaluation.totalStockTwd) : 0
+                }" required />
+              </label>
+              <label class="pf-field">
+                <span>現金水位 (TWD)</span>
+                <input type="number" id="pfSnapCash" class="pf-input mono" min="0" step="any" value="${
+                  evaluation.complete && evaluation.totalCashTwd !== undefined ? Math.round(evaluation.totalCashTwd) : 0
+                }" required />
+              </label>
+              <label class="pf-field">
+                <span>投入成本 (選填)</span>
+                <input type="number" id="pfSnapCost" class="pf-input mono" min="0" step="any" value="${
+                  evaluation.totalCostBasisTwd !== undefined ? Math.round(evaluation.totalCostBasisTwd) : ''
+                }" placeholder="選填" />
+              </label>
+              <label class="pf-field">
+                <span>備註 (選填)</span>
+                <input type="text" id="pfSnapNote" class="pf-input" maxlength="240" placeholder="例如：手動補登" />
+              </label>
+              <div class="pf-cash-submit">
+                <button type="submit" class="t-btn primary">寫入快照</button>
+              </div>
+            </form>
+          `
+              : ''
+          }
           ${
             rows.length === 0
               ? '<div class="pf-empty mono">尚無每日資產紀錄。當持股報價與匯率完整時，系統將自動寫入今日快照。</div>'
               : `
-            <svg viewBox="0 0 ${width} ${chartHeight}" class="pf-history-svg" role="img" aria-label="每日總資產與各資產堆疊走勢圖">
-              ${areas
-                .map(
-                  (a) =>
-                    `<polygon points="${a.points}" fill="${colorOf(a.key)}" fill-opacity="0.58"><title>${escapeHtml(
-                      labels.get(a.key) || a.key
-                    )}</title></polygon>`
-                )
-                .join('')}
+            <svg viewBox="0 0 ${width} ${height}" class="pf-history-svg" role="img" aria-label="每日總資產與個股堆疊走勢圖">
               ${[0, 0.5, 1]
                 .map((frac) => {
-                  const val = max * (1 - frac);
+                  const val = maxVal * frac;
                   const yy = y(val).toFixed(1);
                   return `
                     <line x1="${pad.left}" x2="${width - pad.right}" y1="${yy}" y2="${yy}" stroke="var(--grid-line)" stroke-dasharray="3 3" />
-                    <text x="${pad.left - 8}" y="${Number(yy) + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)" class="mono">${fmtInt(
-                      val
-                    )}</text>
+                    <text x="${pad.left - 8}" y="${Number(yy) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)" class="mono">${fmtInt(val / 10000)}萬</text>
                   `;
                 })
+                .join('')}
+              ${stacked.areas
+                .map(
+                  (a) =>
+                    `<polygon points="${a.points}" fill="${a.color}" fill-opacity="0.54"><title>${escapeHtml(a.label)}</title></polygon>`
+                )
                 .join('')}
               ${
                 rows.length > 1
                   ? `<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" />`
                   : ''
               }
+              ${
+                scrubChartIdx >= 0
+                  ? `<line x1="${x(scrubChartIdx).toFixed(1)}" x2="${x(scrubChartIdx).toFixed(1)}" y1="${pad.top}" y2="${height - pad.bottom}" stroke="var(--status-amber)" stroke-width="2" stroke-dasharray="4 2" />`
+                  : ''
+              }
               ${rows
                 .map((row, i) => {
                   const cx = x(i).toFixed(1);
                   const cy = y(row.totalAssetsTwd).toFixed(1);
-                  const tip = `${row.date}：NT$ ${fmtInt(row.totalAssetsTwd)}｜${(row.allocations || [])
-                    .map((item) => `${item.label} ${fmtInt(item.valueTwd)}`)
-                    .join('、')}`;
-                  const showLabel = i === 0 || i === rows.length - 1 || rows.length <= 7;
+                  const isScrub = curSnap && row.date === curSnap.date;
+                  const isLast = i === rows.length - 1;
+                  const anchor = isLast ? 'end' : i === 0 ? 'start' : 'middle';
+                  const showLabel = i === 0 || isLast || i % Math.max(1, Math.floor(rows.length / 6)) === 0;
+                  const tip = `${row.date}：NT$ ${fmtInt(row.totalAssetsTwd)}`;
                   return `
-                    <circle cx="${cx}" cy="${cy}" r="3.2" fill="var(--accent)">
-                      <title>${escapeHtml(tip)}</title>
-                    </circle>
+                    ${
+                      showDots || isScrub
+                        ? `<circle cx="${cx}" cy="${cy}" r="${isScrub ? '5' : '3'}" fill="${isScrub ? 'var(--status-amber)' : 'var(--accent)'}"><title>${escapeHtml(tip)}</title></circle>`
+                        : ''
+                    }
                     ${
                       showLabel
-                        ? `<text x="${cx}" y="${chartHeight - 6}" text-anchor="middle" font-size="10" fill="var(--text-muted)" class="mono">${escapeHtml(
-                            row.date.slice(5)
+                        ? `<text x="${cx}" y="${height - 6}" text-anchor="${anchor}" font-size="11" fill="var(--text-muted)" class="mono">${escapeHtml(
+                            formatChartDateLabel(row.date, rows)
                           )}</text>`
                         : ''
                     }
@@ -1118,54 +1343,272 @@
                 })
                 .join('')}
             </svg>
-
-            <div class="pf-history-pager mono">
-              <label>每頁
-                <select id="pfHistoryPageSize" class="pf-select mono">
-                  ${[5, 10, 20, 30, 50]
-                    .map((c) => `<option value="${c}" ${pageSize === c ? 'selected' : ''}>${c} 筆</option>`)
-                    .join('')}
-                </select>
-              </label>
-              <button type="button" class="t-btn" id="pfHistPrev" ${activePage === 0 ? 'disabled' : ''}>上一頁</button>
-              <span>第 ${activePage + 1} / ${pages} 頁</span>
-              <button type="button" class="t-btn" id="pfHistNext" ${activePage >= pages - 1 ? 'disabled' : ''}>下一頁</button>
-            </div>
-
-            <div class="pf-stacked-bars">
-              ${visibleRows
-                .map(
-                  (row) => `
-                <div class="pf-stack-row">
-                  <div class="pf-stack-meta mono">
-                    <span>${escapeHtml(row.date)}</span>
-                    <span>NT$ ${fmtInt(row.totalAssetsTwd)}</span>
-                  </div>
-                  <div class="pf-stack-track">
-                    ${(row.allocations || [])
-                      .filter((it) => it.weightPct > 0)
-                      .map(
-                        (it) =>
-                          `<span style="width:${it.weightPct.toFixed(2)}%;background:${colorOf(
-                            it.key
-                          )}" title="${escapeHtml(it.label)} ${it.weightPct.toFixed(1)}%"></span>`
-                      )
-                      .join('')}
-                  </div>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-
             <div class="pf-history-legend mono">
-              ${keys
+              ${stacked.legend
                 .map(
-                  (k) =>
-                    `<span><i class="pf-dot" style="background:${colorOf(k)}"></i>${escapeHtml(labels.get(k) || k)}</span>`
+                  (it) =>
+                    `<span><i class="pf-dot" style="background:${it.color}"></i>${escapeHtml(it.label)}</span>`
                 )
                 .join('')}
             </div>
+          `
+          }
+        </div>
+      </section>
+
+      <!-- Unified Annual Heatmap Matrix + Cross-Year Table -->
+      <section class="pane pf-panel">
+        <div class="pane-head">
+          <div class="head-left">
+            <h2 class="pane-title">跨年度月變化熱力矩陣 × 年度績效總表</h2>
+            <span class="pane-tag mono">純總資產變化 · 點擊月份直接定位時光機</span>
+          </div>
+          <span class="pane-ts mono">${annualRows.length ? `${annualRows[0].year} – ${annualRows[annualRows.length - 1].year}` : '無資料'}</span>
+        </div>
+        <div class="pf-table-wrap">
+          ${
+            annualRows.length === 0
+              ? '<div class="pf-empty mono">尚無跨月資料可彙總</div>'
+              : `
+            <table class="pf-heatmap-table mono">
+              <thead>
+                <tr>
+                  <th>年度</th>
+                  ${months.map((m) => `<th>${m}月</th>`).join('')}
+                  <th class="num pf-hm-sep">期初</th>
+                  <th class="num">期末</th>
+                  <th class="num">年變化</th>
+                  <th class="num">現金比</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${annualRows
+                  .map(
+                    (yRow) => `
+                  <tr>
+                    <td class="pf-hm-yr">${escapeHtml(yRow.year)}</td>
+                    ${months
+                      .map((m) => {
+                        const cell = yRow.months[m];
+                        if (!cell) return '<td class="pf-hm-empty">—</td>';
+                        const isCur = curSnap && cell.date === curSnap.date;
+                        const isPin = baseSnap && cell.date === baseSnap.date;
+                        const cls = cell.pctChange >= 0 ? 'up' : 'down';
+                        const alpha = Math.min(0.45, Math.max(0.12, Math.abs(cell.pctChange) / 15)).toFixed(2);
+                        return `
+                          <td>
+                            <button type="button" class="pf-heat-cell ${cls} ${isCur ? 'is-cur' : ''} ${isPin ? 'is-pin' : ''}"
+                              data-pf-mdate="${escapeHtml(cell.date)}"
+                              style="--hm-alpha:${alpha}"
+                              title="點擊定位時光機至 ${escapeHtml(cell.date)}（總資產 NT$ ${fmtInt(cell.totalAssetsTwd)}）">
+                              ${cell.pctChange > 0 ? '+' : ''}${cell.pctChange.toFixed(1)}%
+                            </button>
+                          </td>
+                        `;
+                      })
+                      .join('')}
+                    <td class="num pf-hm-sep">${fmtInt(yRow.baseAssetsTwd / 10000)}萬</td>
+                    <td class="num">${fmtInt(yRow.endAssetsTwd / 10000)}萬</td>
+                    <td class="num ${signClass(yRow.netChangeTwd)}">${fmtSignedPct(yRow.netChangePct)}</td>
+                    <td class="num">${yRow.endCashPct.toFixed(1)}%</td>
+                  </tr>
+                `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          `
+          }
+        </div>
+      </section>
+
+      <!-- Time-Machine Read-Only Preview Card -->
+      ${
+        curSnap
+          ? `
+        <section class="pane pf-panel">
+          <div class="pane-head">
+            <div class="head-left">
+              <h2 class="pane-title">時光機快照預覽：${escapeHtml(curSnap.date)}</h2>
+              <span class="pane-tag mono">唯讀檢視（不影響真實帳本）</span>
+            </div>
+            <span class="pane-ts mono">${escapeHtml(curSnap.note || '自動紀錄快照')}</span>
+          </div>
+          <div class="pf-snap-preview">
+            <div class="pf-snap-kpis">
+              <div class="pf-kpi-card">
+                <div class="pf-kpi-lbl">當時總資產</div>
+                <div class="pf-kpi-val mono">NT$ ${fmtInt(curSnap.totalAssetsTwd)}</div>
+                <div class="pf-kpi-sub mono ${baseSnap ? signClass(curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd) : ''}">
+                  ${
+                    baseSnap
+                      ? `較 ${escapeHtml(baseSnap.date)}：${fmtSignedTwd(curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd)} (${fmtSignedPct(
+                          baseSnap.totalAssetsTwd > 0 ? ((curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd) / baseSnap.totalAssetsTwd) * 100 : 0
+                        )})`
+                      : '期別快照淨值'
+                  }
+                </div>
+              </div>
+              <div class="pf-kpi-card">
+                <div class="pf-kpi-lbl">股票 / 現金</div>
+                <div class="pf-kpi-val mono">${fmtInt(curStock)} / ${fmtInt(curCash)}</div>
+                <div class="pf-kpi-sub mono">
+                  ${
+                    baseSnap
+                      ? `股票 ${fmtSignedTwd(curStock - baseStock)} · 現金 ${fmtSignedTwd(curCash - baseCash)}`
+                      : `現金佔比 ${curSnap.totalAssetsTwd > 0 ? ((curCash / curSnap.totalAssetsTwd) * 100).toFixed(1) : '0.0'}%`
+                  }
+                </div>
+              </div>
+              <div class="pf-kpi-card">
+                <div class="pf-kpi-lbl">當時投入成本</div>
+                <div class="pf-kpi-val mono">${curCost !== undefined ? `NT$ ${fmtInt(curCost)}` : '舊快照未紀錄'}</div>
+                <div class="pf-kpi-sub mono">向下相容舊版快照</div>
+              </div>
+              <div class="pf-kpi-card">
+                <div class="pf-kpi-lbl">當時未實現損益</div>
+                <div class="pf-kpi-val mono ${curPl !== undefined ? signClass(curPl) : ''}">${
+                  curPl !== undefined ? fmtSignedTwd(curPl) : '—'
+                }</div>
+                <div class="pf-kpi-sub mono">${
+                  curPl !== undefined && curCost > 0 ? fmtSignedPct((curPl / curCost) * 100) : '含當期快照明細'
+                }</div>
+              </div>
+            </div>
+
+            <div class="pf-snap-body">
+              <div class="pf-pies-row">
+                <div class="pf-pie-box">
+                  <div class="pf-pie-title mono">目標配置</div>
+                  <div class="pf-pie" style="width:120px;height:120px;background:${buildPieGradient(
+                    targetSlices,
+                    targetSlices.reduce((s, x) => s + x.pct, 0)
+                  )}"></div>
+                </div>
+                <div class="pf-pie-box">
+                  <div class="pf-pie-title mono">${escapeHtml(curSnap.date)} 配置</div>
+                  <div class="pf-pie" style="width:120px;height:120px;background:${buildPieGradient(
+                    snapSlices,
+                    snapSlices.reduce((s, x) => s + x.pct, 0)
+                  )}"></div>
+                </div>
+              </div>
+
+              <div class="pf-table-wrap">
+                <table class="term-table mono pf-table">
+                  <thead>
+                    <tr>
+                      <th>資產項目</th>
+                      <th class="num">當時市值 (TWD)</th>
+                      ${baseSnap ? `<th class="num">較 ${escapeHtml(baseSnap.date)} 增減</th>` : ''}
+                      <th class="num">當時佔比</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${(curSnap.allocations || [])
+                      .map((item) => {
+                        const baseItem = baseSnap
+                          ? (baseSnap.allocations || []).find((b) => b.key === item.key)
+                          : null;
+                        const dV = baseSnap ? item.valueTwd - (baseItem ? baseItem.valueTwd : 0) : 0;
+                        const dW = baseSnap ? item.weightPct - (baseItem ? baseItem.weightPct : 0) : 0;
+                        return `
+                          <tr>
+                            <td><span class="pf-comp-name"><i class="pf-dot" style="background:${colorOf(item.key)}"></i>${escapeHtml(
+                              item.label
+                            )}</span></td>
+                            <td class="num">NT$ ${fmtInt(item.valueTwd)}</td>
+                            ${
+                              baseSnap
+                                ? `<td class="num ${signClass(dV)}">${fmtSignedTwd(dV)} (${dW >= 0 ? '+' : ''}${dW.toFixed(1)}%)</td>`
+                                : ''
+                            }
+                            <td class="num">${item.weightPct.toFixed(1)}%</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      `
+          : ''
+      }
+
+      <!-- Paginated Snapshot Management Table -->
+      <section class="pane pf-panel">
+        <div class="pane-head">
+          <div class="head-left">
+            <h2 class="pane-title">快照紀錄管理</h2>
+            <span class="pane-tag mono">共 ${sortedAsc.length} 筆</span>
+          </div>
+          <div class="pf-history-pager mono">
+            <label>每頁
+              <select id="pfHistoryPageSize" class="pf-select mono">
+                ${[5, 10, 20, 30, 50]
+                  .map((c) => `<option value="${c}" ${pageSize === c ? 'selected' : ''}>${c} 筆</option>`)
+                  .join('')}
+              </select>
+            </label>
+            <button type="button" class="t-btn" id="pfHistPrev" ${activePage === 0 ? 'disabled' : ''}>上一頁</button>
+            <span>第 ${activePage + 1} / ${pages} 頁</span>
+            <button type="button" class="t-btn" id="pfHistNext" ${activePage >= pages - 1 ? 'disabled' : ''}>下一頁</button>
+          </div>
+        </div>
+        <div class="pf-table-wrap">
+          ${
+            visibleRows.length === 0
+              ? '<div class="pf-empty mono">尚無快照紀錄</div>'
+              : `
+            <table class="term-table mono pf-table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th class="num">總資產 (TWD)</th>
+                  <th>資產分佈</th>
+                  <th>備註</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${visibleRows
+                  .map(
+                    (row) => `
+                  <tr class="${curSnap && row.date === curSnap.date ? 'pf-row-active' : ''}">
+                    <td>${escapeHtml(row.date)}</td>
+                    <td class="num">NT$ ${fmtInt(row.totalAssetsTwd)}</td>
+                    <td>
+                      <div class="pf-stack-track pf-stack-inline">
+                        ${(row.allocations || [])
+                          .filter((it) => it.weightPct > 0)
+                          .map(
+                            (it) =>
+                              `<span style="width:${it.weightPct.toFixed(2)}%;background:${colorOf(
+                                it.key
+                              )}" title="${escapeHtml(it.label)} ${it.weightPct.toFixed(1)}%"></span>`
+                          )
+                          .join('')}
+                      </div>
+                    </td>
+                    <td>${escapeHtml(row.note || '—')}</td>
+                    <td>
+                      <div class="pf-row-actions">
+                        <button type="button" class="t-btn" data-pf-jump="${escapeHtml(row.date)}">定位時光機</button>
+                        <button type="button" class="t-btn" data-pf-pin="${escapeHtml(row.date)}">設為基準 A</button>
+                        <button type="button" class="t-btn pf-del-btn" data-pf-del-snap="${escapeHtml(row.date)}" ${
+                          state.mode === 'demo' ? 'disabled' : ''
+                        }>刪除</button>
+                      </div>
+                    </td>
+                  </tr>
+                `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
           `
           }
         </div>
@@ -1241,6 +1684,15 @@
           </div>
         </header>
 
+        <nav class="pf-tabs mono" aria-label="記帳視圖切換">
+          <button type="button" class="pf-tab-btn ${state.activeTab === 'overview' ? 'active' : ''}" data-pf-tab="overview">
+            總覽 Overview
+          </button>
+          <button type="button" class="pf-tab-btn ${state.activeTab === 'snapshots' ? 'active' : ''}" data-pf-tab="snapshots">
+            快照與年度 Snapshots · 時光機
+          </button>
+        </nav>
+
         ${
           !evaluation.complete || fetchErrors.length
             ? `
@@ -1264,6 +1716,10 @@
             : ''
         }
 
+        ${
+          state.activeTab === 'snapshots'
+            ? renderSnapshotsTabHtml(portfolio, history, evaluation)
+            : `
         <!-- KPI SUMMARY -->
         <section class="pf-kpi-grid">
           <div class="pf-kpi-card">
@@ -1520,7 +1976,8 @@
         </section>
 
         ${renderAllocationPreviewHtml(evaluation, settings)}
-        ${renderHistoryTrendsHtml(history)}
+        `
+        }
 
         ${
           manualHolding
@@ -1977,6 +2434,122 @@
     byId('pfHistNext')?.addEventListener('click', () => {
       state.historyPage += 1;
       render();
+    });
+
+    // 2-Tab Navigation
+    c.querySelectorAll('[data-pf-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTab = btn.dataset.pfTab;
+        if (nextTab === 'overview' || nextTab === 'snapshots') {
+          state.activeTab = nextTab;
+          render();
+        }
+      });
+    });
+
+    // Range & Granularity Controls
+    c.querySelectorAll('[data-pf-range]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.rangeFilter = btn.dataset.pfRange || '3M';
+        render();
+      });
+    });
+    c.querySelectorAll('[data-pf-gran]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.granularity = btn.dataset.pfGran || '1d';
+        render();
+      });
+    });
+
+    // Time-Machine & Heatmap Controls
+    byId('pfTmSlider')?.addEventListener('input', (ev) => {
+      const { history } = activeData();
+      const sorted = (history || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      const target = sorted[Number(ev.target.value)];
+      if (target) {
+        state.scrubDate = target.date;
+        render();
+      }
+    });
+    c.querySelectorAll('[data-pf-jump], [data-pf-mdate]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.pfJump || btn.dataset.pfMdate;
+        if (d) {
+          state.scrubDate = d;
+          render();
+        }
+      });
+    });
+    byId('pfTmPinBtn')?.addEventListener('click', () => {
+      if (!state.scrubDate) return;
+      state.pinnedDate = state.pinnedDate === state.scrubDate ? null : state.scrubDate;
+      render();
+    });
+    c.querySelectorAll('[data-pf-pin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.pfPin;
+        if (d) {
+          state.pinnedDate = d;
+          render();
+        }
+      });
+    });
+    byId('pfTmBackLive')?.addEventListener('click', () => {
+      const { history } = activeData();
+      const sorted = (history || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      state.scrubDate = sorted.length ? sorted[sorted.length - 1].date : eng.taipeiDate();
+      render();
+    });
+
+    // Manual Snapshot Add & Delete
+    byId('pfToggleAddSnap')?.addEventListener('click', () => {
+      state.showAddSnapForm = !state.showAddSnapForm;
+      render();
+    });
+    byId('pfAddSnapForm')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const date = byId('pfSnapDate')?.value;
+      const totalStockTwd = Number(byId('pfSnapStock')?.value);
+      const totalCashTwd = Number(byId('pfSnapCash')?.value);
+      const costRaw = byId('pfSnapCost')?.value?.trim();
+      const totalCostBasisTwd = costRaw ? Number(costRaw) : undefined;
+      const note = byId('pfSnapNote')?.value || '';
+
+      const snap = eng.createManualSnapshot({
+        date,
+        totalStockTwd,
+        totalCashTwd,
+        totalCostBasisTwd,
+        note,
+      });
+      if (!snap) {
+        setStatus('快照日期或金額格式錯誤', 'err');
+        render();
+        return;
+      }
+      if (state.mode === 'demo' && state.demo) {
+        state.demo.history = eng.upsertDailySnapshot(state.demo.history, snap);
+        state.scrubDate = snap.date;
+        state.showAddSnapForm = false;
+        setStatus(`已於示範模式寫入快照 ${snap.date}`, 'ok');
+        render();
+        return;
+      }
+      state.ledger.history = eng.upsertDailySnapshot(state.ledger.history, snap);
+      state.scrubDate = snap.date;
+      state.showAddSnapForm = false;
+      await persistLedger();
+    });
+    c.querySelectorAll('[data-pf-del-snap]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (state.mode !== 'local') return;
+        const d = btn.dataset.pfDelSnap;
+        if (!d) return;
+        state.ledger.history = eng.deleteDailySnapshot(state.ledger.history, d);
+        if (state.scrubDate === d) state.scrubDate = null;
+        if (state.pinnedDate === d) state.pinnedDate = null;
+        await persistLedger();
+      });
     });
   }
 

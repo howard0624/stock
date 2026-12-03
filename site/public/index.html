@@ -68,6 +68,13 @@
           </div>
 
           <div class="ctrl-cluster">
+            <div class="btn-group" id="crosshairSyncSwitcher" role="group" aria-label="日週月K十字線連動">
+              <button type="button" class="t-btn active" id="btnSyncCrosshairV" data-sync-axis="vertical" aria-pressed="true" title="日K與週/月K十字線垂直線（日期）連動">垂直連動</button>
+              <button type="button" class="t-btn active" id="btnSyncCrosshairH" data-sync-axis="horizontal" aria-pressed="true" title="日K與週/月K十字線水平線（價位）連動">水平連動</button>
+            </div>
+          </div>
+
+          <div class="ctrl-cluster">
             <div class="btn-group" id="stateControls" role="group" aria-label="頁面狀態儲存">
               <button type="button" class="t-btn state-save-btn" id="btnSaveState" title="一鍵儲存當前頁面狀態 (Ctrl+S)">儲存狀態</button>
               <button type="button" class="t-btn" id="btnExportState" title="匯出狀態 JSON">匯出</button>
