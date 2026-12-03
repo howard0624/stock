@@ -96,7 +96,17 @@ QuantGlass 預測引擎將 4 個異質模型分為 **K 棒組**（純價格／�
 
 終端採用高密度多欄儀表板排版，建議瀏覽器開啟 `http://localhost:4173` 後按 **`F11` 進入全螢幕模式**（macOS 為 `Control + Command + F`），即可獲得最佳顯示比例；也可點擊各圖表右上角的**「放大／還原」**按鈕切換為單欄大圖檢視。
 
-### Q5：為什麼 `MU` 或 `SNDK` 的價格看起來異常？
+### Q5：雙擊 `start.bat` 顯示 `Startup failed` 怎麼辦？
+
+這與 `F11` 全螢幕無關，也不代表壓縮檔損壞，而是黑視窗在啟動階段就遇到環境問題（`See error above`）。Windows 最常見的原因有三個：
+
+1. **未先完整解壓縮**：請勿直接在 `.zip` 壓縮檔預覽視窗內雙擊 `start.bat`，需先對壓縮檔按右鍵選擇**「解壓縮全部」**至一般資料夾，再執行資料夾內的 `start.bat`。
+2. **尚未安裝 Python 3.10+ 或未加入 PATH**：前往 [python.org](https://www.python.org/downloads/) 下載安裝 Python 3.10 以上版本，安裝畫面最下方務必勾選 **`Add python.exe to PATH`**，安裝完成後重新雙擊 `start.bat`。
+3. **被 Windows Microsoft Store 假捷徑攔截**：若已安裝 Python 仍失敗，請開啟 Windows「設定 → 應用程式 → 進階應用程式設定 → 應用程式執行別名」，將 `python.exe` 與 `python3.exe` 的開關關閉後再重試。
+
+若仍無法啟動，請查看黑視窗中 `Startup failed` **上方幾行的實際錯誤訊息**進行排查。
+
+### Q6：為什麼 `MU` 或 `SNDK` 的價格看起來異常？
 
 經實測 Yahoo Finance 原始報價與 `server.py` 各端點（`build_quote`、`build_chart`、`fetch_fundamentals`、`build_fib_entry`、`_fetch_portfolio_instrument_quote`），**系統抓價本身並無錯誤**，價格皆直接反映真實市場變動與股票分割：
 
@@ -105,11 +115,11 @@ QuantGlass 預測引擎將 4 個異質模型分為 **K 棒組**（純價格／�
   - 若您在「獨立記帳／投資組合」記錄的是分割前買入的持股，請手動將 **`SNDK` 持股股數 ×8**、**成本均價 ÷8**，即可與分割後市價對齊。
   - 此外，舊版未開啟 10 分鐘自動重整時，久開的分頁也可能停留在舊報價；目前已內建每 10 分鐘自動整理。
 
-### Q6：為什麼剛開啟頁面時預測面板先顯示「本地 MC」？
+### Q7：為什麼剛開啟頁面時預測面板先顯示「本地 MC」？
 
 若已安裝 QuantGlass 4 模型虛擬環境，啟動 `server.py` 或開啟網頁時會**自動於背景喚起** 3 個 Worker 與 Gateway（首次載入模型權重與 PyTorch 通常需要數十秒，寬限期 `120` 秒）。在背景啟動完成前，介面會先以「本地蒙地卡羅（GBM）」保持圖表可用；當 4 個服務全部就緒，頁面會自動停止輪詢並開始串流當前標的的 AI 預測。
 
-### Q7：如果暫時不想自動啟動 4 模型，該怎麼關閉？
+### Q8：如果暫時不想自動啟動 4 模型，該怎麼關閉？
 
 在啟動指令加上停用參數即可只執行零依賴終端＋本地蒙地卡羅：
 
@@ -117,10 +127,10 @@ QuantGlass 預測引擎將 4 個異質模型分為 **K 棒組**（純價格／�
 - **Windows PowerShell**：`.\scripts\start_platform.ps1 -NoModels`
 - **macOS / Linux**：`./start.sh --no-models`
 
-### Q8：沒有 NVIDIA GPU 也可以使用 4 模型預測嗎？
+### Q9：沒有 NVIDIA GPU 也可以使用 4 模型預測嗎？
 
 可以。`forecast_engine/configs/models.registry.yaml` 中所有模型皆已設定 `allow_cpu_fallback: true`，無 CUDA GPU 時會自動降級至 CPU 執行；安裝環境時也可直接加上 `-CpuOnly`（Windows：`.\forecast_engine\scripts\setup_models.ps1 -CpuOnly`）以節省 PyTorch GPU 套件體積。
 
-### Q9：報價是否包含盤前／盤後？如何手動立即重新整理？
+### Q10：報價是否包含盤前／盤後？如何手動立即重新整理？
 
 系統預設查詢正規交易時段日／週／月 K 線（`includePrePost=false`）與 Yahoo `regularMarketPrice`。除了每 **10 分鐘**自動刷新外，也可隨時點擊頂部導覽列右側的**狀態膠囊 →「重整資料」**，或於投資組合工作區點擊**「更新報價」**立即同步。
