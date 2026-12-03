@@ -64,9 +64,14 @@ def _resolve_forecast_engine_root() -> Path:
         if val:
             return Path(val)
     embedded = ROOT / "forecast_engine"
+    sibling = ROOT.parent / "price_prediction"
+    if _venv_python(embedded, ".venv-gateway").is_file():
+        return embedded
+    if _venv_python(sibling, ".venv-gateway").is_file():
+        return sibling
     if embedded.is_dir():
         return embedded
-    return ROOT.parent / "price_prediction"
+    return sibling
 
 
 def _venv_python(root: Path, venv_dir: str) -> Path:
@@ -94,6 +99,13 @@ QUANTGLASS_SERVICES: tuple[tuple[str, str, str, int, str], ...] = (
     ("autogluon", ".venv-autogluon", "workers.autogluon_worker.app:app", 8006, "/health"),
     ("gateway", ".venv-gateway", "gateway.app:app", 8000, "/api/health"),
 )
+
+
+def _has_quantglass_venvs(root: Path) -> bool:
+    return root.is_dir() and all(
+        _venv_python(root, venv_dir).is_file()
+        for _name, venv_dir, _app, _port, _hp in QUANTGLASS_SERVICES
+    )
 CACHE_TTL = 60.0
 MACRO_CACHE_TTL = 300.0
 ANALYST_TARGET_TTL = 21600.0  # 6 hours
@@ -536,23 +548,17 @@ def _load_us_10y2y_spread() -> dict:
     year = datetime.now(timezone.utc).year
     rows: list[tuple[str, float, float, float]] = []
     source_name = "US Treasury"
-    try:
-        url = (
-            f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
-            f"daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve"
-            f"&field_tdr_date_value={year}&page&_format=csv"
-        )
+    treasury_base = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
+    with contextlib.suppress(Exception):
+        url = f"{treasury_base}/daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv"
         rows.extend(_parse_treasury_csv(_http_text(url, timeout=12.0)))
-        if len(rows) < 90:
-            prev_url = (
-                f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
-                f"daily-treasury-rates.csv/{year - 1}/all?type=daily_treasury_yield_curve"
-                f"&field_tdr_date_value={year - 1}&page&_format=csv"
-            )
-            with contextlib.suppress(Exception):
-                rows.extend(_parse_treasury_csv(_http_text(prev_url, timeout=12.0)))
-    except Exception:
-        rows = []
+    with contextlib.suppress(Exception):
+        cur_url = f"{treasury_base}/current-month/par-yield-curve/csv/current-month.csv"
+        rows.extend(_parse_treasury_csv(_http_text(cur_url, timeout=12.0)))
+    if len(rows) < 90:
+        with contextlib.suppress(Exception):
+            prev_url = f"{treasury_base}/daily-treasury-rate-archives/par-yield-curve-rates-{year - 1}.csv"
+            rows.extend(_parse_treasury_csv(_http_text(prev_url, timeout=12.0)))
 
     if len(rows) < 2:
         source_name = "Yahoo ^TNX/2YY=F"
@@ -1956,6 +1962,7 @@ def probe_quantglass_health() -> dict:
         "totalCount": total_count,
         "gateway_url": QUANTGLASS_URL,
         "starting": bool(starting),
+        "venvReady": _has_quantglass_venvs(PRICE_PREDICTION_ROOT),
         "workers": workers,
         "models": list(QUANTGLASS_MODELS),
         "error": error_msg,
@@ -3181,6 +3188,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=4173)
     ap.add_argument("--host", default="::")
+    ap.add_argument("--no-models", action="store_true", help="Do not auto-start QuantGlass 4-model services on boot")
     args = ap.parse_args()
     handler = partial(Handler, directory=str(STATIC_DIR))
     try:
@@ -3194,6 +3202,15 @@ def main():
     global _active_httpd
     _active_httpd = httpd
     print(f"Serving {STATIC_DIR} + live market API on http://localhost:{args.port}", flush=True)
+    if not args.no_models and _has_quantglass_venvs(PRICE_PREDICTION_ROOT):
+        def _auto_start_qg():
+            try:
+                res = start_quantglass_services()
+                print(f"[QuantGlass] Boot auto-start: {res.get('status')}", flush=True)
+            except Exception as exc:
+                print(f"[QuantGlass] Boot auto-start skipped: {exc}", flush=True)
+
+        threading.Thread(target=_auto_start_qg, name="qg-boot-autostart", daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

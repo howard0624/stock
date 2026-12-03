@@ -13,12 +13,20 @@ if ($Hold -and $Detached) {
 }
 
 $PlatformRoot = Split-Path -Parent $PSScriptRoot
+$EmbeddedRoot = Join-Path $PlatformRoot "forecast_engine"
+$SiblingRoot = Join-Path (Split-Path -Parent $PlatformRoot) "price_prediction"
 $PricePredRoot = if (-not [string]::IsNullOrWhiteSpace($env:FORECAST_ENGINE_ROOT)) {
     $env:FORECAST_ENGINE_ROOT.Trim()
 } elseif (-not [string]::IsNullOrWhiteSpace($env:PRICE_PREDICTION_ROOT)) {
     $env:PRICE_PREDICTION_ROOT.Trim()
+} elseif (Test-Path -LiteralPath (Join-Path $EmbeddedRoot ".venv-gateway\Scripts\python.exe")) {
+    $EmbeddedRoot
+} elseif (Test-Path -LiteralPath (Join-Path $SiblingRoot ".venv-gateway\Scripts\python.exe")) {
+    $SiblingRoot
+} elseif (Test-Path -LiteralPath $EmbeddedRoot) {
+    $EmbeddedRoot
 } else {
-    Join-Path $PlatformRoot "forecast_engine"
+    $SiblingRoot
 }
 
 if (-not (Test-Path -LiteralPath $PricePredRoot)) {

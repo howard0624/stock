@@ -2,7 +2,19 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FORECAST_ROOT="${FORECAST_ENGINE_ROOT:-${PRICE_PREDICTION_ROOT:-$ROOT_DIR/forecast_engine}}"
+if [[ -n "${FORECAST_ENGINE_ROOT:-}" ]]; then
+  FORECAST_ROOT="$FORECAST_ENGINE_ROOT"
+elif [[ -n "${PRICE_PREDICTION_ROOT:-}" ]]; then
+  FORECAST_ROOT="$PRICE_PREDICTION_ROOT"
+elif [[ -x "$ROOT_DIR/forecast_engine/.venv-gateway/bin/python" ]]; then
+  FORECAST_ROOT="$ROOT_DIR/forecast_engine"
+elif [[ -x "$(dirname "$ROOT_DIR")/price_prediction/.venv-gateway/bin/python" ]]; then
+  FORECAST_ROOT="$(dirname "$ROOT_DIR")/price_prediction"
+elif [[ -d "$ROOT_DIR/forecast_engine" ]]; then
+  FORECAST_ROOT="$ROOT_DIR/forecast_engine"
+else
+  FORECAST_ROOT="$(dirname "$ROOT_DIR")/price_prediction"
+fi
 TIMEOUT_SEC="${TIMEOUT_SEC:-120}"
 
 if [[ ! -d "$FORECAST_ROOT" ]]; then

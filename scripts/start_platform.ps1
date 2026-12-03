@@ -60,10 +60,17 @@ function Resolve-ForecastEngineRoot {
         }
     }
     $embedded = Join-Path $PlatformRoot "forecast_engine"
+    $sibling = Join-Path (Split-Path -Parent $PlatformRoot) "price_prediction"
+    if (Test-Path -LiteralPath (Join-Path $embedded ".venv-gateway\Scripts\python.exe")) {
+        return $embedded
+    }
+    if (Test-Path -LiteralPath (Join-Path $sibling ".venv-gateway\Scripts\python.exe")) {
+        return $sibling
+    }
     if (Test-Path -LiteralPath $embedded) {
         return $embedded
     }
-    return Join-Path (Split-Path -Parent $PlatformRoot) "price_prediction"
+    return $sibling
 }
 
 function Test-ServerHealth {
@@ -192,6 +199,9 @@ try {
 
     $PyExe = Resolve-PythonCommand
     $PyArgs = @("`"$ServerScript`"", "--port", $Port.ToString())
+    if ($NoModels) {
+        $PyArgs += "--no-models"
+    }
     if ((Split-Path -Leaf $PyExe) -ieq "py.exe") {
         $PyArgs = @("-3") + $PyArgs
     }

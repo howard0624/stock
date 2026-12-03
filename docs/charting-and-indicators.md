@@ -1,6 +1,6 @@
 # 圖表系統與技術指標
 
-[← 返回首頁](../README.md)
+[← 返回文件首頁](index.md)
 
 圖表引擎基於 **TradingView Lightweight Charts**（`site/public/vendor/lightweight-charts.standalone.production.js`），封裝於 `site/public/charts.js`，提供日K（`daily`）與週K／月K（`weekly` / `monthly`）雙欄同步終端介面。
 

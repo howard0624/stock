@@ -1,6 +1,6 @@
 # 多市場獨立記帳與再平衡
 
-[← 返回首頁](../README.md)
+[← 返回文件首頁](index.md)
 
 獨立記帳模組由前端計算引擎（`site/public/portfolio-engine.js`）、工作區介面（`site/public/portfolio-ui.js`）與後端帳本 API（`server.py`）組成，資料獨立儲存於專案根目錄 `portfolio_ledger.json`（格式範例見 `examples/portfolio_ledger.example.json`），不與瀏覽器主圖工作區狀態混用。
 

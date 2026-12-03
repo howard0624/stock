@@ -1,8 +1,8 @@
 # 資料來源與 HTTP API 規格
 
-[← 返回首頁](../README.md)
+[← 返回文件首頁](index.md)
 
-後端伺服器 `server.py` 預設監聽 `http://localhost:4173`（支援 IPv4/IPv6 Dual-Stack），全數採用 Python 標準函式庫實作市場資料代理、TTL 記憶體快取與本地 JSON 持久化。
+後端伺服器 `server.py` 預設監聽 `http://localhost:4173`（支援 IPv4/IPv6 Dual-Stack），全數採用 Python 標準函式庫實作市場資料代理、TTL 記憶體快取與本地 JSON 持久化；前端另設每 **10 分鐘**自動刷新機制，定時同步跨資產報價條、總經指標、自選股、當前標的 K 線與投資組合報價。
 
 ---
 
@@ -16,7 +16,7 @@
 | 美股融資餘額 | FINRA Margin Statistics (XLSX / HTML 月頻) | `6 小時` | 失敗快取 `10 分鐘`；對齊日K時間軸 |
 | CNN 恐懼與貪婪指數 | CNN DataViz JSON | `5 分鐘` | 含歷史序列與前收 / 1W / 1M 比較 |
 | Fed 鷹鴿指數 | `ocmacro.com` JSON | `5 分鐘` | 包含 `-10`（鴿）至 `+10`（鷹）評分、流量與分歧度 |
-| 美債 10Y-2Y 利差 | 美國財政部每日殖利率 CSV | `5 分鐘` | 備援 Yahoo Finance `^TNX` 與 `2YY=F` |
+| 美債 10Y-2Y 利差 | 美國財政部 Par Yield Curve CSV (`par-yield-curve-rates-{year}.csv` + `current-month.csv`) | `5 分鐘` | 備援 Yahoo Finance `^TNX` 與 `2YY=F` |
 | USD/TWD 匯率 | Yahoo Finance `TWD=X` | `60 秒` | 同步供應總經面板與獨立記帳匯率換算 |
 | OpenRouter 用量 | OpenRouter 全球週 Token 排名 API | `5 分鐘` | 週流量、4 週趨勢與龍頭模型 |
 
@@ -40,7 +40,7 @@
 
 | 方法 | 路徑 | 參數 / Body | 說明 |
 | :---: | :--- | :--- | :--- |
-| `GET` | `/api/qg/health` | — | 探測 Gateway (`:8000`) 與 3 個 Worker (`:8002`、`:8004`、`:8006`) 在線狀態與啟動進度 |
+| `GET` | `/api/qg/health` | — | 探測 Gateway (`:8000`) 與 3 個 Worker (`:8002`、`:8004`、`:8006`) 在線狀態、啟動進度與虛擬環境就緒旗標 (`venvReady`) |
 | `POST` | `/api/qg/start` | — | 依序啟動缺失的 QuantGlass Worker 與 Gateway 子程序 |
 | `GET` | `/api/qg/forecast/stream` | `symbol`、`timeframe` (`1m` \| `5m` \| `15m` \| `1h` \| `4h` \| `1d`)、`horizon` (`1–256`)、`model_ids`、`live` (`true` \| `false`) | SSE 串流轉發 Gateway `/api/forecast/stream`（`text/event-stream`） |
 

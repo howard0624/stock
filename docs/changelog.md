@@ -1,0 +1,35 @@
+# 更新日誌（Changelog）
+
+[← 返回文件首頁](index.md)
+
+本頁記錄 `market-terminal` 各版本的重要功能新增、架構調整與問題修復。
+
+---
+
+## [2026-12-03]
+
+### Added（新增）
+- **價格每 10 分鐘自動整理**：於 `site/public/app.js` 與 `site/public/portfolio-ui.js` 新增定時刷新機制，每 10 分鐘自動同步頂部跨資產報價條、總經指標、自選股、當前標的日／週 K 線（保留縮放視角與畫線，不中斷預測串流）以及投資組合持股報價。
+- **Read the Docs 文件站與常見問題**：新增 `.readthedocs.yaml`、`mkdocs.yml`、`docs/requirements.txt`、`docs/index.md`、`docs/faq.md`（涵蓋資料來源、更新頻率、4 模型與 MC 輸入／輸出／GitHub Source、以及 `MU` / `SNDK` 價格與拆股說明）與 `CHANGELOG.md`。
+- **關閉自動啟動選項**：`server.py` 新增 `--no-models` CLI 參數（同步對應 `start_platform.ps1 -NoModels` 與 `start.sh --no-models`），可按需停用開機自動喚起 4 模型服務。
+
+### Changed（調整）
+- **預測引擎自動啟動與自動串流**：
+  - `server.py` 啟動時若偵測到 4 模型虛擬環境齊備且未指定 `--no-models`，於背景執行緒自動喚起 QuantGlass 服務。
+  - 前端開啟頁面時透過 `probeQuantGlassHealth(true)` 主動偵測並觸發啟動，就緒後自動對當前標的串流預測。
+  - 修正 `_resolve_forecast_engine_root()` 與跨平台啟動腳本（`start_platform.ps1`、`start_models.ps1`、`start.sh`、`start_models.sh`）的虛擬環境解析邏輯：優先檢查內嵌 `forecast_engine/.venv-gateway`，未安裝時自動回退至同層 `../price_prediction`。
+- **技術文件同步**：更新 `README.md` 與 `docs/data-sources-and-api.md`。
+
+### Fixed（修復）
+- **美債 10Y-2Y 利差讀取失敗**：美國財政部官網停用舊版 `daily-treasury-rates.csv/{year}/all?...` URL（HTTP 404），已將 `server.py` 中 `_load_us_10y2y_spread()` 更換為現行官方 `par-yield-curve-rates-{year}.csv` 與 `current-month.csv` 端點，並保留 `Yahoo ^TNX/2YY=F` 備援。
+
+---
+
+## [2026-12-02]
+
+### Added（新增）
+- **公開版初始發布（`b15d5cb`、`5fa853e`）**：
+  - 零依賴 Python 標準庫後端（`server.py`）與 TradingView Lightweight Charts 雙欄終端介面。
+  - 整合 QuantGlass 4 模型（`kronos-small`、`darts-conformal`、`neuralforecast-nhits` / `xLSTM`、`autogluon-tabular`）SSE 串流預測、瀏覽器端 GBM 蒙地卡羅備援與斐波那契開倉價參考。
+  - 跨四市場（`TW` / `TWO` / `US` / `JP`）獨立記帳、目標權重再平衡試算與每日淨值快照。
+  - 跨平台一鍵啟動腳本（`start.bat`、`start.command`、`start.sh`、`start_models.bat`、`start_models.sh`）、視覺操作導覽 GIF/MP4 與完整技術文件。

@@ -204,6 +204,10 @@
   const activeSingleStreams = new Map();
   let qgHealthPollTimer = null;
   let qgHealthPollAttempts = 0;
+  let qgAutoStartAttempted = false;
+  const PRICE_AUTO_REFRESH_MS = 10 * 60 * 1000;
+  let priceAutoRefreshTimer = null;
+  let priceAutoRefreshInFlight = false;
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2794,6 +2798,7 @@
       const readyFallback = (h.gatewayOnline || h.online ? 1 : 0) + Object.values(workers).filter(Boolean).length;
       state.forecast.qgOnline = Boolean(h.online);
       state.forecast.qgStarting = Boolean(h.starting && !h.online);
+      state.forecast.qgVenvReady = Boolean(h.venvReady);
       state.forecast.qgReadyCount = Number.isFinite(Number(h.readyCount)) ? Number(h.readyCount) : readyFallback;
       state.forecast.qgTotalCount = Number.isFinite(Number(h.totalCount)) ? Number(h.totalCount) : 4;
       state.forecast.qgWorkers = workers;
@@ -2804,6 +2809,14 @@
         stopQgHealthPolling();
       } else if (state.forecast.qgStarting) {
         ensureQgHealthPolling();
+      } else if (
+        h.venvReady &&
+        !qgAutoStartAttempted &&
+        typeof startQuantGlassServices === 'function'
+      ) {
+        qgAutoStartAttempted = true;
+        handleStartQuantGlass();
+        return false;
       }
 
       const asset = ASSETS[state.symbol];
@@ -4894,14 +4907,52 @@
     localSnap = null;
   }
 
+  async function autoRefreshMarketPrices() {
+    if (priceAutoRefreshInFlight) return;
+    priceAutoRefreshInFlight = true;
+    try {
+      const targetSym = state.symbol;
+      const tasks = [hydrateCrossAssetsAndMacro()];
+      if (Array.isArray(state.watchlist) && state.watchlist.length > 0 && typeof refreshWatchlistQuotes === 'function') {
+        tasks.push(refreshWatchlistQuotes());
+      }
+      if (targetSym) {
+        tasks.push(
+          fetchLiveChartAsset(targetSym).then((res) => {
+            if (!res || !res.ok || res.symbol !== state.symbol) return;
+            state.offlineMode = false;
+            state.healthMeta.assetFetchedAtMs = Date.now();
+            const asset = ASSETS[state.symbol];
+            if (!asset) return;
+            renderActiveQuoteBar(asset);
+            renderTimestamps(asset);
+            renderDailyChart(asset, true);
+            renderWeeklyChart(asset, true);
+            renderPriceDesc(asset);
+            renderTickerStrip();
+            renderWatchlist();
+          })
+        );
+      }
+      if (window.PortfolioWorkspace && typeof window.PortfolioWorkspace.autoRefreshIfNeeded === 'function') {
+        window.PortfolioWorkspace.autoRefreshIfNeeded();
+      }
+      await Promise.allSettled(tasks);
+      evaluateAndRenderHealth();
+    } finally {
+      priceAutoRefreshInFlight = false;
+    }
+  }
+
   applyThemeAttrs();
   renderMacroWidgets();
   renderTickerStrip();
   renderEmptyWorkspace();
   hydrateCrossAssetsAndMacro();
   loadWatchlist();
-  probeQuantGlassHealth(false);
+  probeQuantGlassHealth(true);
   healthRenderTimer = setInterval(evaluateAndRenderHealth, 30000);
+  priceAutoRefreshTimer = setInterval(autoRefreshMarketPrices, PRICE_AUTO_REFRESH_MS);
 
   if (typeof fetchSavedState === 'function') {
     fetchSavedState().then((res) => {

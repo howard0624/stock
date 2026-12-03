@@ -1,0 +1,62 @@
+site_name: market-terminal / 跨資產決策終端
+site_description: 零依賴 Python 標準庫核心 × TradingView Lightweight Charts｜AI／蒙地卡羅 K 線預測、多市場獨立記帳與全球總經監控
+repo_name: ricky5932TW/market-terminal
+repo_url: https://github.com/ricky5932TW/market-terminal
+edit_uri: edit/main/docs/
+docs_dir: docs
+
+theme:
+  name: material
+  language: zh-TW
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: 切換為淺色模式
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: 切換為深色模式
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+nav:
+  - 首頁: index.md
+  - 核心功能指南:
+      - 預測引擎與開倉模型: forecast-engine.md
+      - 多市場獨立記帳與再平衡: portfolio-management.md
+      - 圖表系統與技術指標: charting-and-indicators.md
+  - 資料與系統架構:
+      - 資料來源與 HTTP API 規格: data-sources-and-api.md
+      - 系統架構與部署指南: architecture.md
+  - 常見問題（FAQ）: faq.md
+  - 更新日誌（Changelog）: changelog.md

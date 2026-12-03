@@ -2011,9 +2011,17 @@
     }
   }
 
+  function autoRefreshIfNeeded() {
+    if (state.mode !== 'local' || state.refreshing) return;
+    if ((state.ledger.portfolio.holdings || []).length > 0) {
+      void refreshMarketQuotes();
+    }
+  }
+
   global.PortfolioWorkspace = {
     init,
     onActivate,
     refreshMarketQuotes,
+    autoRefreshIfNeeded,
   };
 })(window);

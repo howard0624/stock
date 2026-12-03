@@ -57,7 +57,11 @@ export PYTHONUTF8=1
 export PYTHONUNBUFFERED=1
 
 cd "$ROOT_DIR"
-"$PYTHON_BIN" "$ROOT_DIR/server.py" --port "$PORT" &
+SERVER_ARGS=(--port "$PORT")
+if [[ "$NO_MODELS" == "1" ]]; then
+  SERVER_ARGS+=(--no-models)
+fi
+"$PYTHON_BIN" "$ROOT_DIR/server.py" "${SERVER_ARGS[@]}" &
 SERVER_PID=$!
 echo "[start.sh] Starting server.py (PID $SERVER_PID) on port $PORT..."
 
@@ -92,7 +96,15 @@ if [[ "$NO_BROWSER" != "1" ]]; then
 fi
 
 if [[ "$NO_MODELS" != "1" ]]; then
-  FORECAST_ROOT="${FORECAST_ENGINE_ROOT:-${PRICE_PREDICTION_ROOT:-$ROOT_DIR/forecast_engine}}"
+  if [[ -n "${FORECAST_ENGINE_ROOT:-}" ]]; then
+    FORECAST_ROOT="$FORECAST_ENGINE_ROOT"
+  elif [[ -n "${PRICE_PREDICTION_ROOT:-}" ]]; then
+    FORECAST_ROOT="$PRICE_PREDICTION_ROOT"
+  elif [[ -x "$ROOT_DIR/forecast_engine/.venv-gateway/bin/python" ]]; then
+    FORECAST_ROOT="$ROOT_DIR/forecast_engine"
+  else
+    FORECAST_ROOT="$(dirname "$ROOT_DIR")/price_prediction"
+  fi
   if [[ -x "$FORECAST_ROOT/.venv-gateway/bin/python" ]]; then
     curl -fsS -X POST "http://127.0.0.1:${PORT}/api/qg/start" >/dev/null 2>&1 && \
       echo "[start.sh] QuantGlass 4-model warmup triggered." || true
