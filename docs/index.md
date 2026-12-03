@@ -15,7 +15,7 @@
    - **Windows**：雙擊資料夾內的 **`start.bat`**
    - **macOS**：雙擊資料夾內的 **`start.command`**（首次若受系統安全阻擋，右鍵 →「打開」即可）
    - **Linux**：執行 `./start.sh`
-3. **開始看盤**：瀏覽器會自動開啟 `http://localhost:4173`，即可即時查價、疊加預測區間與管理多市場艙位。
+3. **開始看盤**：瀏覽器會自動開啟 `http://localhost:4173`（建議按 **`F11` 全螢幕**，macOS 為 `Control + Command + F`，避免高密度多欄跑版）。免自備數據源、免手動下載歷史資料，即可即時查價、疊加預測區間與管理多市場艙位。
 
 !!! tip "4 模型 AI 預測自動啟動與 10 分鐘自動整理"
     - 若已依 [預測引擎與開倉模型](forecast-engine.md) 建立 4 組虛擬環境，啟動 `server.py` 與開啟頁面時會**自動喚起 QuantGlass 4 模型服務**，就緒後自動對當前標的串流預測（如需停用可加上 `--no-models` 或 `-NoModels`）。
@@ -42,7 +42,7 @@
 | [圖表系統與技術指標](charting-and-indicators.md) | Lightweight Charts 雙欄聯動、內建指標與 Pine 風格疊加層（LIQ / SR/VP / SMV / PE / 融資）、繪圖工具 |
 | [資料來源與 HTTP API 規格](data-sources-and-api.md) | Yahoo Finance / 美國財政部 / FinMind / FINRA 等資料管線、TTL 快取與完整 REST / SSE API |
 | [系統架構與部署指南](architecture.md) | 零依賴後端、子程序生命週期、環境變數優先順序、啟動腳本與目錄結構 |
-| [常見問題（FAQ）](faq.md) | 資料來源、更新頻率、4 模型輸入／輸出與 GitHub Source、`MU` / `SNDK` 價格與拆股說明 |
+| [常見問題（FAQ）](faq.md) | 免數據源／免下載歷史資料、Pine Script 與自寫指標、交易所連線、`F11` 全螢幕排版、4 模型來源與 `MU` / `SNDK` 拆股說明 |
 | [更新日誌（Changelog）](changelog.md) | 版本演進、功能新增與問題修復紀錄 |
 
 ---

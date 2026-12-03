@@ -43,6 +43,9 @@
 | `PE` | 本益比估值反推 | `目標PE = 20`、`手動EPS = 0`（自動） | 僅日K；結合 `/api/fundamentals` 之 TTM/Forward EPS 與 5 年收盤價計算歷史 PE 分位與 `±SD` 估值軌道 |
 | `融資` | 融資餘額副圖 | — | 僅日K（支援台股大盤 `^TWII`、台股個股 `.TW`/`.TWO` 與美股 FINRA）；繪製融資餘額與一階／二階導數 |
 
+!!! note "關於 Pine Script 與自訂指標"
+    本終端圖表引擎為開源的 **TradingView Lightweight Charts**，**無法直接貼上執行原生 Pine Script 語法**；上方 `LIQ`、`SR/VP`、`SMV` 等指標皆是將 Pine 風格邏輯改寫為純 JavaScript 實作。若想掛載自己用 Pine Script 寫的指標，可將邏輯轉寫（或請 AI 協助轉寫）為 JavaScript 計算函式並註冊至 `site/public/charts.js`，且無指標數量限制。
+
 ---
 
 ## 3. 互動繪圖工具列 (`tv-tool-rail`)

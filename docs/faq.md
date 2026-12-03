@@ -79,7 +79,24 @@ QuantGlass 預測引擎將 4 個異質模型分為 **K 棒組**（純價格／�
 
 ## 4. 常見價格與操作問答
 
-### Q1：為什麼 `MU` 或 `SNDK` 的價格看起來異常？
+### Q1：需要自備數據來源嗎？需要自己先下載歷史資料嗎？
+
+**不需要。** 不必自備付費數據源或 API Key，也不需要手動下載歷史 CSV 資料。啟動 `server.py` 後，後端會透過免費公開上游（Yahoo Finance v8、美國財政部殖利率曲線、CNN、ocmacro、OpenRouter、FinMind、FINRA）即時抓取 5～10 年歷史 K 線與總經序列並快取；前端也會每 **10 分鐘**自動刷新最新報價與 K 線。
+
+### Q2：可以用 Pine Script 嗎？可以掛載自己寫的指標嗎？
+
+- **無法直接貼上執行原生 Pine Script 語法**：前端圖表引擎採用開源的 **TradingView Lightweight Charts**，而非 TradingView 伺服器封閉的 Pine Script 執行環境。
+- **支援自寫指標且無數量上限**：系統內建的進階結構指標（如 `LIQ` 流動性掃單、`SR/VP` 籌碼分佈與支撐壓力、`SMV` 異常量能等）皆是由 Pine 風格邏輯改寫為純 JavaScript。若想掛載自己原本用 Pine Script 寫的指標，只要將計算邏輯改寫（或交由 AI 轉寫）為 JavaScript 函式並加入 `site/public/charts.js`，即可透過 Lightweight Charts API 疊加繪製。
+
+### Q3：可以直接連接交易所或券商下單嗎？
+
+**目前不支援直接連交易所／券商下單。** 本工具定位為本地優先的看盤、研究、AI 預測與多市場獨立記帳／再平衡試算工作站，不接入任何交易 API 或券商金鑰，以確保資金與憑證安全；若有自動下單需求，需自行於後端擴充串接各券商或交易所 API。
+
+### Q4：開啟頁面後畫面跑版或太擠怎麼辦？
+
+終端採用高密度多欄儀表板排版，建議瀏覽器開啟 `http://localhost:4173` 後按 **`F11` 進入全螢幕模式**（macOS 為 `Control + Command + F`），即可獲得最佳顯示比例；也可點擊各圖表右上角的**「放大／還原」**按鈕切換為單欄大圖檢視。
+
+### Q5：為什麼 `MU` 或 `SNDK` 的價格看起來異常？
 
 經實測 Yahoo Finance 原始報價與 `server.py` 各端點（`build_quote`、`build_chart`、`fetch_fundamentals`、`build_fib_entry`、`_fetch_portfolio_instrument_quote`），**系統抓價本身並無錯誤**，價格皆直接反映真實市場變動與股票分割：
 
@@ -88,11 +105,11 @@ QuantGlass 預測引擎將 4 個異質模型分為 **K 棒組**（純價格／�
   - 若您在「獨立記帳／投資組合」記錄的是分割前買入的持股，請手動將 **`SNDK` 持股股數 ×8**、**成本均價 ÷8**，即可與分割後市價對齊。
   - 此外，舊版未開啟 10 分鐘自動重整時，久開的分頁也可能停留在舊報價；目前已內建每 10 分鐘自動整理。
 
-### Q2：為什麼剛開啟頁面時預測面板先顯示「本地 MC」？
+### Q6：為什麼剛開啟頁面時預測面板先顯示「本地 MC」？
 
 若已安裝 QuantGlass 4 模型虛擬環境，啟動 `server.py` 或開啟網頁時會**自動於背景喚起** 3 個 Worker 與 Gateway（首次載入模型權重與 PyTorch 通常需要數十秒，寬限期 `120` 秒）。在背景啟動完成前，介面會先以「本地蒙地卡羅（GBM）」保持圖表可用；當 4 個服務全部就緒，頁面會自動停止輪詢並開始串流當前標的的 AI 預測。
 
-### Q3：如果暫時不想自動啟動 4 模型，該怎麼關閉？
+### Q7：如果暫時不想自動啟動 4 模型，該怎麼關閉？
 
 在啟動指令加上停用參數即可只執行零依賴終端＋本地蒙地卡羅：
 
@@ -100,10 +117,10 @@ QuantGlass 預測引擎將 4 個異質模型分為 **K 棒組**（純價格／�
 - **Windows PowerShell**：`.\scripts\start_platform.ps1 -NoModels`
 - **macOS / Linux**：`./start.sh --no-models`
 
-### Q4：沒有 NVIDIA GPU 也可以使用 4 模型預測嗎？
+### Q8：沒有 NVIDIA GPU 也可以使用 4 模型預測嗎？
 
 可以。`forecast_engine/configs/models.registry.yaml` 中所有模型皆已設定 `allow_cpu_fallback: true`，無 CUDA GPU 時會自動降級至 CPU 執行；安裝環境時也可直接加上 `-CpuOnly`（Windows：`.\forecast_engine\scripts\setup_models.ps1 -CpuOnly`）以節省 PyTorch GPU 套件體積。
 
-### Q5：報價是否包含盤前／盤後？如何手動立即重新整理？
+### Q9：報價是否包含盤前／盤後？如何手動立即重新整理？
 
 系統預設查詢正規交易時段日／週／月 K 線（`includePrePost=false`）與 Yahoo `regularMarketPrice`。除了每 **10 分鐘**自動刷新外，也可隨時點擊頂部導覽列右側的**狀態膠囊 →「重整資料」**，或於投資組合工作區點擊**「更新報價」**立即同步。
