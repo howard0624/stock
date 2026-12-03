@@ -18,10 +18,10 @@
   <a href="#實機畫面">
     <img src="https://img.shields.io/badge/%E5%AF%A6%E6%A9%9F%E7%95%AB%E9%9D%A2-4%20%E7%B5%84%E6%88%AA%E5%9C%96-1F2937?style=for-the-badge" alt="實機畫面" />
   </a>
-  <a href="#詳細文件">
+  <a href="https://market-terminal.readthedocs.io/zh-tw/latest/">
     <img src="https://img.shields.io/badge/%E6%8A%80%E8%A1%93%E6%96%87%E4%BB%B6-Read%20the%20Docs-1F2937?style=for-the-badge" alt="技術文件" />
   </a>
-  <a href="docs/faq.md">
+  <a href="https://market-terminal.readthedocs.io/zh-tw/latest/faq/">
     <img src="https://img.shields.io/badge/%E5%B8%B8%E8%A6%8B%E5%95%8F%E9%A1%8C-FAQ-1F2937?style=for-the-badge" alt="常見問題 FAQ" />
   </a>
   <a href="CHANGELOG.md">
@@ -139,12 +139,12 @@ python server.py --port 4173
 
 ## 詳細文件
 
-本專案文件採用 **Read the Docs（MkDocs Material）** 結構編排（設定檔見 `.readthedocs.yaml` 與 `mkdocs.yml`），亦可直接於 GitHub 瀏覽：
+本專案文件已託管於 **[Read the Docs 線上文件站](https://market-terminal.readthedocs.io/zh-tw/latest/)**（MkDocs Material，設定檔見 `.readthedocs.yaml` 與 `mkdocs.yml`），亦可直接於 GitHub 瀏覽：
 
 | 文件 | 說明 |
 | :--- | :--- |
-| [文件站首頁](docs/index.md) | Read the Docs 文件站總覽與快速導覽 |
-| [常見問題（FAQ）](docs/faq.md) | 資料來源、更新頻率、4 模型輸入／輸出與 GitHub Source、`MU` / `SNDK` 價格與拆股說明 |
+| [文件站首頁](https://market-terminal.readthedocs.io/zh-tw/latest/) | Read the Docs 線上文件站總覽與快速導覽（GitHub 原始檔：[docs/index.md](docs/index.md)） |
+| [常見問題（FAQ）](https://market-terminal.readthedocs.io/zh-tw/latest/faq/) | 免數據源／免下載歷史資料、Pine Script 與自寫指標、交易所連線、`F11` 全螢幕排版、4 模型來源與 `MU` / `SNDK` 拆股說明 |
 | [更新日誌（CHANGELOG）](CHANGELOG.md) | 版本演進、功能新增與問題修復紀錄（文件站版：[docs/changelog.md](docs/changelog.md)） |
 | [預測引擎與開倉模型](docs/forecast-engine.md) | QuantGlass Gateway / Worker 架構、4 模型規格、SSE 串流協議、本地 GBM 蒙地卡羅與斐波那契開倉邏輯 |
 | [多市場獨立記帳與再平衡](docs/portfolio-management.md) | 帳本 Schema、跨市場幣別換算、目標權重偏離度、整股再平衡演算法與每日淨值快照 |
